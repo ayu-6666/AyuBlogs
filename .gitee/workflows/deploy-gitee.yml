@@ -1,0 +1,56 @@
+name: Build and publish AyuBlogs static files to Gitee
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+jobs:
+  build-and-publish:
+    name: Build and publish static files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build VuePress
+        env:
+          DOCS_BASE: /AyuBlogs/
+        run: npm run docs:build
+      - name: Verify build output
+        run: |
+          test -s docs/.vuepress/dist/index.html
+          touch docs/.vuepress/dist/.nojekyll
+      - name: Publish static files to Gitee pages branch
+        env:
+          GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GITEE_USERNAME:?Missing GITEE_USERNAME secret}"
+          : "${GITEE_TOKEN:?Missing GITEE_TOKEN secret}"
+          : "${GITEE_REPO:?Missing GITEE_REPO secret (owner/repository)}"
+          if [[ ! "$GITEE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "GITEE_REPO must use owner/repository format."
+            exit 1
+          fi
+          cd docs/.vuepress/dist
+          git init
+          git config user.name "AyuBlogs Deploy Bot"
+          git config user.email "ci@ayublogs.invalid"
+          git add --all
+          if git diff --cached --quiet; then
+            echo "No generated-site changes to publish."
+            exit 0
+          fi
+          git commit -m "Publish AyuBlogs static site"
+          AUTH="$(printf '%s:%s' "$GITEE_USERNAME" "$GITEE_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" push --force "https://gitee.com/$GITEE_REPO.git" HEAD:pages
