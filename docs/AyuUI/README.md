@@ -4,7 +4,7 @@
 
 **文档范围**：本文档是控件库参考，覆盖安装引用、主题接入、控件属性/API、基础设施与库级排障。示例均可直接复制到 WPF 工程。
 
-- 可运行的 Gallery 示例、界面操作与 26 个示例说明：[JDCloudChat/README.md](../JDCloudChat/README.md)
+- 可运行的 Gallery 示例、界面操作与 26 个示例说明：`JDCloudChat/README.md`
 - 仓库结构、构建、安装包与 CI：[根 README](../README.md)
 
 
@@ -814,7 +814,7 @@ public ObservableCollection<ChartDataPoint> DataPoints { get; } = new()
 
 完整可运行示例位于仓库内的 `JDCloudChat` 宿主工程：左侧搜索 + Custom/Basic 分类 + 控件列表，右侧 Sample / Xaml / CSharp 三个页签分别展示实时效果、真实模板源码和对应 C# 用法。
 
-运行方式、26 个示例的演示内容与 Gallery 操作见 [JDCloudChat/README.md](../JDCloudChat/README.md)。
+运行方式、26 个示例的演示内容与 Gallery 操作见 `JDCloudChat/README.md`。
 
 ---
 

@@ -1,0 +1,3 @@
+# Windows 批处理必须以 CRLF 换行保存，否则 cmd.exe 解析异常（本仓库 core.autocrlf=input 会存成 LF）
+*.bat text eol=crlf
+*.cmd text eol=crlf

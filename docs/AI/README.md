@@ -250,7 +250,7 @@ deploy-server.bat stop                  :: 停止服务
 - 不建议把测试媒体放进仓库目录，避免提交体积膨胀；该目录不纳入版本控制。
 - 验证截图沿用序号命名，例如 `01_login.png`、`02_login_server_fail.png`、`07_media_bubbles.png`、`08_video_player.png`、`09_context_menu.png`，便于对照文档。
 
-更详细的环境、配置与排障说明见 [docs/部署文档.md](docs/部署文档.md)。
+更详细的环境、配置与排障说明见 `docs/部署文档.md`。
 
 ---
 
@@ -302,5 +302,5 @@ deploy-server.bat stop                  :: 停止服务
 
 ## 9. 相关文档
 
-- [开发文档.md](docs/开发文档.md)：架构、模块、关键实现与扩展指引
-- [部署文档.md](docs/部署文档.md)：环境、编译、部署、运维与排障
+- `docs/开发文档.md`：架构、模块、关键实现与扩展指引
+- `docs/部署文档.md`：环境、编译、部署、运维与排障

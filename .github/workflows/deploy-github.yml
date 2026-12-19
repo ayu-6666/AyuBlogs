@@ -3,7 +3,7 @@ name: Deploy AyuBlogs to GitHub Pages
 on:
   push:
     branches:
-      - dev
+      - main
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Build VuePress
         env:
           DOCS_BASE: /AyuBlogs/
