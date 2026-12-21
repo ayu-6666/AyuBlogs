@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -22,29 +24,51 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
       - name: Build VuePress
         env:
           DOCS_BASE: /AyuBlogs/
         run: npm run docs:build
+
       - name: Verify build output
         run: |
           test -s docs/.vuepress/dist/index.html
           touch docs/.vuepress/dist/.nojekyll
+
+      - name: Package dist for tag release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          mkdir -p release-assets
+          (cd docs/.vuepress/dist && zip -r "../../release-assets/AyuBlogs-${GITHUB_REF_NAME}.zip" .)
+
+      - name: Upload Release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*.zip
+          generate_release_notes: true
+
       - name: Configure GitHub Pages
+        if: "!startsWith(github.ref, 'refs/tags/')"
         uses: actions/configure-pages@v5
+
       - name: Upload Pages artifact
+        if: "!startsWith(github.ref, 'refs/tags/')"
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vuepress/dist
 
   deploy:
     name: Deploy to GitHub Pages
+    if: "!startsWith(github.ref, 'refs/tags/')"
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

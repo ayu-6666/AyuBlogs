@@ -37,7 +37,6 @@ export default defineUserConfig({
     logo: '/favicon.ico', 
     navbar: [
         { text: '首页', link: '/' },
-        { text: 'WPF上位机', link: '/guide/' },
         {
             text: 'AyuUI框架',
             items: [
