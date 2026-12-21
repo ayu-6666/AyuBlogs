@@ -46,13 +46,15 @@ jobs:
       - name: Package dist for tag release
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          mkdir -p release-assets
-          (cd docs/.vuepress/dist && zip -r "../../release-assets/AyuBlogs-${GITHUB_REF_NAME}.zip" .)
+          OUT_DIR="$GITHUB_WORKSPACE/release-assets"
+          mkdir -p "$OUT_DIR"
+          (cd docs/.vuepress/dist && zip -r "$OUT_DIR/AyuBlogs-${GITHUB_REF_NAME}.zip" .)
 
       - name: Upload Release assets
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
           files: release-assets/*.zip
           generate_release_notes: true
 
