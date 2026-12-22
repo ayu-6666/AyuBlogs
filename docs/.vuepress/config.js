@@ -46,15 +46,7 @@ export default defineUserConfig({
             ]
         },
         {
-            text: 'WPF工具',
-            items: [
-              { text: '雷达', link: '/WPF/' },
-              { text: '视频剪辑', link: '/WPF/VIdeo' },
-              { text: '微信', link: '/WPF/Weixin' }
-            ]
-        },
-        {
-            text: '半导体',
+            text: 'Docker云服务',
             items: [
               { text: 'MSI文档', link: '/AI/' },
               { text: 'EXE文档', link: '/AI/one' },
@@ -63,6 +55,9 @@ export default defineUserConfig({
         },
         {text: 'Dotnet软件开发', 
           items: [
+		    { text: '雷达', link: '/WPF/' },
+            { text: '视频剪辑', link: '/WPF/VIdeo' },
+            { text: '微信', link: '/WPF/Weixin' },
             { text: '上位机开发', link: '/plc/' },
             { text: 'donet文章', link: '/donet/' },
             { text: 'Java 全栈知识体系', link: 'https://www.pdai.tech/' },
@@ -118,26 +113,19 @@ export default defineUserConfig({
         {
           text: 'AI-导航工具箱',
           items: [
-            { text: '技术导航', link: '/navs/' },
             { text: 'AI导航', link: 'https://toolsdar.com/ai' },
             { text: 'AI 导航站 | 收录了国内外2000+优质AI工具', link: 'https://www.naviai.cn' },
             { text: '深度AI导航 | 国内外AI工具导航大全', link: 'https://www.deepdhai.com' },
             { text: 'AIGC导航|AI工具导航|AI人工智能导航|找AI工具', link: 'https://www.aigc.cn' },
             { text: 'AI工具导航大全 - AI工具集汇集', link: 'https://www.aigc.cn/favorites/aiwebnav' },
-            { text: 'AI导航 | 500+ AI工具导航大全', link: 'https://justdoai.cn' },
             { text: 'AI导航 - 优设AI导航 - 专业AIGC网站导航', link: 'https://hao.uisdc.com/ai' },
             { text: 'AI导航 | TabXX 钛波斯', link: 'https://tabxx.com' },
             { text: '幕连AI导航 - AI人工智能导航网站', link: 'https://letsview.cn/ai-tools' },
             { text: 'AI中文工具导航 -', link: 'https://www.aigc.cn/favorites/chinese-toolsnav' },
             { text: 'AINav.net - 一个属于AI人的导航网站', link: 'https://www.ainav.net' },
-            { text: 'AI之家 | AI工具导航_专业AI人工智能网站导航', link: 'https://www.aizj.cc' },
             { text: 'ai导航-飞猪ai导航', link: 'https://feizhuke.com/' },
-            { text: 'AI集合网 - 人工智能领域资源集合网站', link: 'https://www.ai-collection.cn/' },
             { text: 'AI - 八千网址导航', link: 'https://www.8kmm.com/type/ai' },
             { text: 'Powered by ChatGPT AI', link: 'https://b.jimmylv.cn/' },
-            { text: 'AI导航猫', link: 'https://www.h1z1tmc.com/' },
-            { text: '盒子图片导航', link: 'https://c.aalib.net/tool/image/' },
-            { text: '小白工具箱', link: 'https://www.ooopn.com/' },
             { text: '盒子部落', link: 'https://www.hezibuluo.com/' },
             { text: 'Reod2Coding', link: 'https://r2coding.com/#/' },
             { text: '程序员宝盒', link: 'https://www.baoboxs.com/#/' },
@@ -151,23 +139,13 @@ export default defineUserConfig({
             text: 'ChatGPT服务',
             items: [
               { text: '技术黑客导航', link: 'https://www.jshkw.cn/' },
-              { text: 'cxy-AI服务', link: 'http://ai.yscxy.net/#/chat/1002' },
-              { text: 'newstop-AI服务', link: 'http://chat.newstop.asia/#/chat' },
               { text: '3K-AI服务', link: 'https://kkk.mygpt.bid/' },
-              { text: '120云服务', link: 'https://chat.0.bnu120.space/' },
-              { text: 'voice-AI服务', link: 'https://chatgpt.0voice.com/' },
-              { text: 'Ai Dog服务', link: 'https://kjshsh.com/' },
-              { text: 'ABK-AI服务', link: 'https://chat.aibeke.cn/' },
-              { text: 'HYY-AI服务', link: 'https://ai.haiyangyuan.com.cn' },
-              { text: 'EgBot-AI服务', link: 'https://ai.haiyangyuan.com.cn/' },
-              { text: 'gptkok-AI服务', link: 'https://gptkok.com/zh' },
-              { text: 'Zchat-AI服务', link: 'https://chat.scorpii.net/' },
-              { text: '博弈AI服务', link: 'https://ai.bo-e.com/' },
-              { text: 'SixAI服务', link: 'https://ai.6ix.com/' },
+              { text: 'gemini服务', link: 'https://gemini.google.com/app?hl=zh-cn&pli=1' },
+              { text: 'Aichatos服务', link: 'https://chat18.aichatos96.com/' },
+              { text: 'Trae服务', link: 'https://www.trae.cn/agent?utm_source=trae_homepage_sem&utm_medium=solo_web_link' },
+              { text: 'Scihub服务', link: 'https://www.sssam.com/tool/scihub/' },
               { text: 'Chat Bot服务', link: 'https://chat.julianwl.com/' },
-              { text: '小鱼智能服务', link: 'https://ai.yiios.com/' },
-              { text: '自定义GPT KEY', link: 'https://noisevip.cn/chat/' },
-              { text: '小莓用AI', link: 'https://ai.usesless.com/chat/1002' },
+              { text: '小鱼智能服务', link: 'https://ai.yiios.com/' }
             ]
           },
         {

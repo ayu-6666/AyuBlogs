@@ -1,0 +1,7 @@
+// .vuepress/styles/index.scss
+:root {
+  --navbar-height: 4.5rem;   // 自定义导航栏高度
+  // 注意：默认主题2.x可能未直接暴露--sidebar-width变量，
+  // 若需调整侧边栏，可尝试添加自定义样式：
+  .sidebar { width: 22rem !important; }
+}
