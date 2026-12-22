@@ -1,0 +1,35 @@
+/* 覆盖代码块背景色（需要较高优先级） */
+html:root {
+  --vp-code-block-bg: #1e222a;
+}
+
+/* 引用块样式 */
+blockquote {
+  margin: 1rem 0;
+  padding: 12px 16px;
+  background-color: #f3f4f6 !important;
+  border-left: 4px solid #10b981 !important;
+  border-radius: 2px;
+  color: #1f2937 !important;
+
+p {
+    margin: 0;
+    color: #1f2937 !important;
+  }
+
+  /* 引用块内的行内代码 */
+  code {
+    background-color: #e5e7eb !important;
+    color: #374151 !important;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+}
+
+/* 普通行内代码 */
+:not(pre) > code {
+  background-color: #f3f4f6 !important;
+  color: #374151 !important;
+  padding: 2px 6px;
+  border-radius: 4px;
+}

@@ -10,7 +10,7 @@ export default defineUserConfig({
   title: '阿羽云笔记',
   description: '记录技术、生活与成长。',
   head: [
-    ['link', { rel: 'icon', href: `${base}favicon.ico` }],
+    ['link', { rel: 'icon', href: `${base}favicon.ico` }]
   ],
   bundler: viteBundler({
     // 这些包的 client 入口会以裸导入方式引用 vuepress/client（内部使用 @internal/* 虚拟模块），
@@ -33,7 +33,7 @@ export default defineUserConfig({
     ],
     editLink: false,
     lastUpdated: true,
-    contributors: false,
+    contributors: true,
     logo: '/favicon.ico', 
     navbar: [
         { text: '首页', link: '/' },
@@ -48,7 +48,7 @@ export default defineUserConfig({
         {
             text: 'Docker云服务',
             items: [
-              { text: 'MSI文档', link: '/AI/' },
+              { text: 'docker服务', link: '/Docker/' },
               { text: 'EXE文档', link: '/AI/one' },
               { text: 'Version文档', link: '/AI/two' }
             ]

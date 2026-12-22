@@ -1,0 +1,11 @@
+// docs/.vuepress/styles/palette.scss
+
+// 代码块深色背景与默认文字颜色
+$code-bg-color: #1e222a;
+$code-color: #abb2bf;
+$code-line-color: #6b7280;
+$code-highlight-line-color: rgba(255, 255, 255, 0.06);
+
+// 行内代码颜色（引用块内会单独微调）
+$inline-code-color: #374151;
+$inline-code-bg-color: #e5e7eb;

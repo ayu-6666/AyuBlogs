@@ -67,7 +67,7 @@ NuGet 依赖（按框架条件引入）：
 
 ### 3.1 NuGet 包（推荐）
 
-构建流程会产出 `AyuUI.Controll.<version>.nupkg`（版本取 csproj `<Version>`）。放入本地源或私有 feed 后：
+> 构建流程会产出 `AyuUI.Controll.<version>.nupkg`（版本取 csproj `<Version>`）。放入本地源或私有 feed 后：
 
 ```powershell
 nuget install AyuUI.Controll -Version 1.1.4 -OutputDirectory packages
@@ -230,7 +230,7 @@ public partial class MainWindow : CustomWindow
 
 ### 5.2 BaseWindow（经典标题栏）
 
-`BaseWindow` 提供与 CustomWindow 相近的按钮区（`SettingsCommand`、`HelpCommand`、`ToggleThemeCommand`、`ToggleLanguageCommand`、`IsDarkTheme`、`LanguageText`、`AppIcon`），但保留系统标题栏：
+> `BaseWindow` 提供与 CustomWindow 相近的按钮区（`SettingsCommand`、`HelpCommand`、`ToggleThemeCommand`、`ToggleLanguageCommand`、`IsDarkTheme`、`LanguageText`、`AppIcon`），但保留系统标题栏：
 
 ```xml
 <control:BaseWindow x:Class="YourApp.SettingsWindow"

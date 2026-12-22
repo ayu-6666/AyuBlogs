@@ -1,982 +1,861 @@
-# 1 MyProgram-tools 项目工具箱
+# Docker服务器部署
 
-## 1.1 工程介绍
+## 1 概述
 
-> MyProgram-tools 是一个 Windows 桌面工具箱，包含三个可以独立使用的桌面程序。ChmGenerator 和 HtmlBase64Embedder 基于 .NET Framework 4.8；FavIconMaker 基于 .NET 8 WPF。主要用于 HTML 内容离线交付和配套图标制作，,ICON图标制作。
+### 1.1 前置说明
 
-| 程序 | 解决的问题 | 主要产物 |
-| --- | --- | --- |
-| **ChmGenerator**（CHM 文档生成器） | 把静态 HTML 帮助站点编译成 Windows CHM 手册，便于离线分发和查阅 | `ChmGenerator.exe` |
-| **HtmlBase64Embedder**（HTML Base64 嵌入工具） | 把 HTML 项目中的图片、字体等本地资源嵌入为 Base64 Data URI，减少资源文件散落 | `HtmlBase64Embedder.exe` |
-| **FavIconMaker**（多尺寸 ICO 图标工具） | 用文字或本地图片生成多尺寸 `.ico`，或把现有 `.ico` 拆成各尺寸 PNG | `FavIconMaker.exe` |
+> 以下所有服务基于 `Docker 20.10+` 和 `Docker Compose 2.0+` 编写，采用**单服务独立部署**模式，也可合并为一个总配置文件按需启动。所有服务共用统一桥接网络 `my-net`，服务间可通过服务名直接通信，数据全部持久化到宿主机，避免数据丢失。
 
-- 三个工程位于同一个解决方案 `HtmlBase64Embedder.sln` 中，界面、功能互相独立，并且都已纳入统一安装包和免安装 zip。FavIconMaker 额外需要 .NET 8 Desktop Runtime。
+### 1.2 通用目录结构建议
 
-##  1.2 项目背景
+```bash
+services/               # 所有服务根目录
+├── mysql/              # MySQL服务目录
+│   ├── data/           # 数据持久化目录
+│   ├── conf/           # 配置文件目录
+│   └── init/           # 初始化SQL脚本目录
+├── redis/
+├── ftp/
+├── nginx/
+├── minio/              # 图片/对象存储服务器
+├── filebrowser/        # 文件共享服务器
+├── gitlab/
+├── zentao/             # 禅道
+├── reverse-proxy/      # 反向代理服务器
+├── kafka/
+├── rocketmq/
+├── lsky-pro/           # 兰空图床
+├── elasticsearch/
+└── rabbitmq/
+```
+### 1.3 创建统一网络（所有服务共用）
 
-- 很多内容在交付时会遇到三类问题：
-
-1. **Windows 离线帮助文档**：手头已经有一套静态 HTML 帮助页面，但希望打包成一个 `.chm` 文件，带目录树和关键词索引，方便在 Windows 上离线查阅。
-2. **HTML 资源易丢失**：页面本身能打开，但图片、字体等资源散落在多个目录里，压缩、拷贝或邮件传输后经常出现资源缺失。
-3. **图标尺寸不统一**：网页 favicon 或 Windows 应用图标通常需要 16/32/48/256 等多个尺寸，手工从设计稿逐个导出、合并并不方便，已有图标也需要拆开检查。
-
-本仓库把这三类需求做成三个小工具：
-
-- ChmGenerator 负责扫描 HTML 目录、生成 TOC/Index 工程文件，并调用 HTML Help Workshop 的 `hhc.exe` 编译 CHM。
-- HtmlBase64Embedder 负责扫描 HTML/CSS/JS/JSON/SVG 中的本地资源引用，把可嵌入的图片、字体、光标转换成 Base64，并用 WebView2 直接预览结果。
-- FavIconMaker 负责在本地渲染文字或图片图标，导出单个多尺寸 ICO，并支持反向拆分现有 ICO。
-
-> 运行三个程序都不需要 Python、Node.js 等额外环境；ChmGenerator 和 HtmlBase64Embedder 依赖 .NET Framework 4.8，FavIconMaker 依赖 .NET 8 Desktop Runtime。CHM 编译额外需要 HTML Help Workshop，网页预览额外需要 WebView2 运行时。
+```bash
+docker network create my-net
+```
+---
+## 2 服务Docker Compose脚本
 
 ---
+###  2.1 MySQL 8.0 数据库
 
-## 1.3 项目环境配置与安装
-
-###  3.1. 运行环境
-
-| 项目 | 要求 |
-| --- | --- |
-| 操作系统 | Windows 10 / Windows 11 |
-| 运行时（ChmGenerator / HtmlBase64Embedder） | .NET Framework 4.8 |
-| 运行时（FavIconMaker） | .NET 8 Desktop Runtime |
-| CHM 生成 | 额外安装 HTML Help Workshop，提供 `hhc.exe` |
-| 网页预览 | 额外安装 Microsoft Edge WebView2 运行时；Windows 11 和较新的 Windows 10 通常已自带 |
-| 源码构建 | Visual Studio 2022 17.8+ / 2026，或带“.NET 桌面生成工具”的 Build Tools；需要 .NET Framework 4.8 目标包和 .NET 8 SDK |
-| 制作安装包 | Inno Setup 6 |
-
-### 3.2 方式一：Inno Setup 安装包
-
-三个工具都已纳入统一打包脚本，安装包文件名形如：
-
-```text
-ChmGenerator_Setup_V1.0.0.exe
-HtmlBase64Embedder_Setup_V1.0.0.exe
-FavIconMaker_Setup_V1.0.0.exe
+```yaml
+# services/mysql/docker-compose.yml
+version: '3.8'
+services:
+  mysql:
+    image: mysql:8.0.35
+    container_name: mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}  # 从.env读取，默认MyRootPass123!
+      MYSQL_DATABASE: app_db  # 默认创建的业务库
+      MYSQL_USER: app_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/var/lib/mysql  # 数据持久化
+      - ./conf/my.cnf:/etc/mysql/conf.d/my.cnf  # 自定义配置
+      - ./init:/docker-entrypoint-initdb.d  # 初始化SQL脚本自动执行
+    ports:
+      - "3306:3306"
+    networks:
+      - my-net
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+networks:
+  my-net:
+    external: true
 ```
-
-安装步骤：
-
-1. 双击对应的 `*_Setup_V*.exe`。
-2. 安装程序按**当前用户**安装（`PrivilegesRequired=lowest`），默认目录分别为：
-   - `{autopf}\ChmGenerator`
-   - `{autopf}\HtmlBase64Embedder`
-   - `{autopf}\FavIconMaker`
-3. 安装程序会在开始菜单创建 `Html2Base64` 程序组和对应快捷方式。
-4. “创建桌面快捷方式”是可选任务，默认不勾选。
-5. 安装完成后可以直接勾选“启动”，也可以在开始菜单中打开。
-
-卸载可以通过 Windows 的“应用和功能”/“已安装的应用”完成。
-
-### 3.3 方式二：免安装 zip 包
-
-文件名形如：
-
-```text
-ChmGenerator_V1.0.0.zip
-HtmlBase64Embedder_V1.0.0.zip
-FavIconMaker_V1.0.0.zip
+`my.cnf` 配置示例（`services/mysql/conf/my.cnf`）：
+```ini
+[client]
+default-character-set = utf8mb4
+[mysql]
+default-character-set = utf8mb4
+[mysqld]
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+max_connections = 1000
+wait_timeout = 28800
 ```
+---
+### 2.2 Redis 7.2 缓存
 
-使用步骤：
-
-1. 把 zip 解压到一个可读写的目录（不需要管理员权限）。
-2. 进入解压后的目录，直接双击 `ChmGenerator.exe`、`HtmlBase64Embedder.exe` 或 `FavIconMaker.exe`。
-3. 不要只复制 exe。ChmGenerator 和 HtmlBase64Embedder 依赖同目录下的 DLL 和 `*.exe.config`，HtmlBase64Embedder 还需要同目录的 `runtimes` 文件夹（WebView2 相关）；FavIconMaker 需要同目录的 `FavIconMaker.dll`、`FavIconMaker.deps.json`、`FavIconMaker.runtimeconfig.json` 和 `AyuUI.Controll.dll` 等文件。
-4. zip 中同时包含 `README.md` 和 `运行说明.txt`，可作为使用参考。
-5. ChmGenerator 的 zip 和安装目录中额外附带 `htmlhelp.exe`（HTML Help Workshop 安装程序），可用于补齐 `hhc.exe`。
-
-> 当前三个打包产物版本都是 `V1.0.0`。ChmGenerator 和 HtmlBase64Embedder 的版本读取自 `Properties\AssemblyInfo.cs`；FavIconMaker 读取自 `FavIconMaker.csproj`，未显式写 `<Version>` 时按 `1.0.0` 处理。
-
-###  3.4 FavIconMaker 的运行方式
-
-FavIconMaker 已包含在安装包和免安装 zip 中，也可以从源码构建运行：
-
-- 用 Visual Studio 2022 17.8+ / 2026 打开 `HtmlBase64Embedder.sln`，生成 `FavIconMaker`；
-- 或在仓库根目录执行：
-
-```bat
-dotnet build FavIconMaker\FavIconMaker.csproj -c Release
+```yaml
+# services/redis/docker-compose.yml
+version: '3.8'
+services:
+  redis:
+    image: redis:7.2.4-alpine
+    container_name: redis
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      REDIS_PASSWORD: ${REDIS_PASSWORD}  # 默认MyRedisPass123!
+    volumes:
+      - ./data:/data
+      - ./conf/redis.conf:/usr/local/etc/redis/redis.conf
+    ports:
+      - "6379:6379"
+    networks:
+      - my-net
+    command: redis-server /usr/local/etc/redis/redis.conf --requirepass ${REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+networks:
+  my-net:
+    external: true
 ```
-
-构建后运行：
-
-```text
-FavIconMaker\bin\Release\net8.0-windows\FavIconMaker.exe
+`redis.conf` 配置示例（`services/redis/conf/redis.conf`）：
+```conf
+bind 0.0.0.0
+protected-mode yes
+port 6379
+save 900 1
+save 300 10
+save 60 10000
+rdbcompression yes
+dbfilename dump.rdb
+dir /data
+maxmemory 512m
+maxmemory-policy allkeys-lru
+# 禁用危险命令，按需开启
+rename-command FLUSHALL ""
+rename-command FLUSHDB ""
+rename-command KEYS ""
 ```
+---
+###  2.3 FTP 文件传输服务（基于vsftpd）
 
-无论使用安装包、zip 还是源码构建，运行都需要 .NET 8 Desktop Runtime（安装 .NET 8 SDK 时会一并提供）。安装包和 zip 不包含该运行时，需要单独安装。如果手动拷贝程序，不要只复制 exe，还需要同目录的 `FavIconMaker.dll`、`FavIconMaker.runtimeconfig.json`、`FavIconMaker.deps.json`、`AyuUI.Controll.dll` 等输出文件。
+```yaml
+# services/ftp/docker-compose.yml
+version: '3.8'
+services:
+  vsftpd:
+    image: fauria/vsftpd:latest
+    container_name: ftp
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      FTP_USER: ${FTP_USER}  # 默认ftpuser
+      FTP_PASS: ${FTP_PASSWORD}  # 默认MyFtpPass123!
+      PASV_ENABLE: YES  # 开启被动模式
+      PASV_MIN_PORT: 30000  # 被动端口范围
+      PASV_MAX_PORT: 30010
+      PASV_ADDRESS: ${FTP_HOST}  # 公网IP/域名，客户端连接用
+      UPLOAD: 1  # 允许上传
+      ASCII_MODE: 0  # 禁用ASCII模式避免文件损坏
+    volumes:
+      - ./data:/home/vsftpd/${FTP_USER}  # 用户家目录持久化
+    ports:
+      - "21:21"
+      - "30000-30010:30000-30010"  # 被动模式端口
+    networks:
+      - my-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "ftp://localhost:21"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+networks:
+  my-net:
+    external: true
+```
+---
+### 2.4 Nginx 静态资源服务器
 
-### 3.5  CHM 工具的额外准备
+```yaml
+# services/nginx/docker-compose.yml
+version: '3.8'
+services:
+  nginx:
+    image: nginx:1.24.0-alpine
+    container_name: nginx
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ./conf/nginx.conf:/etc/nginx/nginx.conf:ro  # 只读挂载配置
+      - ./conf/conf.d:/etc/nginx/conf.d:ro  # 站点配置目录
+      - ./html:/usr/share/nginx/html  # 静态资源目录
+      - ./logs:/var/log/nginx  # 日志持久化
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - my-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+networks:
+  my-net:
+    external: true
+```
+---
+### 2.5 图片服务器（MinIO 对象存储，兼容S3，适合存储图片/视频）
 
-ChmGenerator 本身不包含 `hhc.exe`，需要先安装 HTML Help Workshop：
+```yaml
+# services/minio/docker-compose.yml
+version: '3.8'
+services:
+  minio:
+    image: minio/minio:RELEASE.2024-03-08T17-29-26Z
+    container_name: minio
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}  # 默认minioadmin
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}  # 默认MyMinioPass123!
+      MINIO_SERVER_URL: https://${MINIO_DOMAIN}  # 公网访问地址，比如img.example.com
+    volumes:
+      - ./data:/data
+    ports:
+      - "9000:9000"  # API端口
+      - "9001:9001"  # 控制台端口
+    networks:
+      - my-net
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+networks:
+  my-net:
+    external: true
+```
+---
+### 2.6 文件共享服务器（FileBrowser 轻量文件管理）
 
-- 默认路径：`C:\Program Files (x86)\HTML Help Workshop\hhc.exe`
-- 如果安装在别处，在软件右上方的“编译环境”区域点击“浏览”重新选择即可。
-- 安装目录和 zip 中附带的 `htmlhelp.exe` 就是 HTML Help Workshop 安装程序，可先运行它完成安装。
+```yaml
+# services/filebrowser/docker-compose.yml
+version: '3.8'
+services:
+  filebrowser:
+    image: filebrowser/filebrowser:latest
+    container_name: filebrowser
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      FB_DATABASE: /database/filebrowser.db
+      FB_ROOT: /srv  # 共享文件根目录
+      FB_USERNAME: ${FILEBROWSER_USERNAME}  # 默认admin
+      FB_PASSWORD: ${FILEBROWSER_PASSWORD}  # 默认Admin123456!
+    volumes:
+      - ./data:/database  # 配置数据库持久化
+      - ./share:/srv  # 共享文件目录持久化
+    ports:
+      - "8080:80"  # 访问端口
+    networks:
+      - my-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+networks:
+  my-net:
+    external: true
+```
+---
+### 2.7 GitLab 代码托管平台
 
-界面右侧圆点变绿并显示“hhc.exe 已就绪”后，才能生成 CHM。
+> 注意：GitLab至少需要4G内存，8G更佳，启动时间较长（3-5分钟）
+```yaml
+# services/gitlab/docker-compose.yml
+version: '3.8'
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:16.6.0-ce.0
+    container_name: gitlab
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://${GITLAB_HOST}'  # 公网访问地址，比如gitlab.example.com
+        gitlab_rails['time_zone'] = 'Asia/Shanghai'
+        gitlab_rails['gitlab_shell_ssh_port'] = 2222  # SSH克隆端口
+        # 邮箱配置（按需开启）
+        # gitlab_rails['smtp_enable'] = true
+        # gitlab_rails['smtp_address'] = "smtp.example.com"
+        # gitlab_rails['smtp_port'] = 465
+        # gitlab_rails['smtp_user_name'] = "gitlab@example.com"
+        # gitlab_rails['smtp_password'] = "your_password"
+    volumes:
+      - ./data/config:/etc/gitlab  # 配置持久化
+      - ./data/logs:/var/log/gitlab  # 日志持久化
+      - ./data/data:/var/opt/gitlab  # 数据持久化
+    ports:
+      - "80:80"  # 如果用反向代理可注释，避免端口冲突
+      - "443:443"
+      - "2222:2222"  # SSH端口
+    networks:
+      - my-net
+    shm_size: '256m'  # 共享内存，避免卡顿
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/-/readiness"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s  # 启动时间较长，需延长等待
+networks:
+  my-net:
+    external: true
+```
+---
+###  2.8 禅道 项目管理工具
 
+```yaml
+# services/zentao/docker-compose.yml
+version: '3.8'
+services:
+  zentao:
+    image: easysoft/zentao:16.5  # 最新稳定版，可按需更换
+    container_name: zentao
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      # 如果用外部MySQL，注释掉下方自带MySQL配置，启用外部配置
+      # DB_HOST: mysql  # 同网络MySQL服务名
+      # DB_PORT: 3306
+      # DB_USER: app_user
+      # DB_PASS: ${MYSQL_PASSWORD}
+      # DB_NAME: zentao
+      # 自带MySQL配置（按需修改）
+      MYSQL_ROOT_PASSWORD: ${ZENTAO_MYSQL_ROOT_PASSWORD}
+      ZENTAO_DB_HOST: localhost
+      ZENTAO_DB_PORT: 3306
+      ZENTAO_DB_USER: root
+      ZENTAO_DB_PASS: ${ZENTAO_MYSQL_ROOT_PASSWORD}
+      ZENTAO_DB_NAME: zentao
+    volumes:
+      - ./data:/www/zentaopms  # 数据持久化（含上传文件、配置）
+    ports:
+      - "8081:80"  # 访问端口，避免和Nginx冲突
+    networks:
+      - my-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+networks:
+  my-net:
+    external: true
+```
+---
+### 2.9 反向代理服务器（Nginx + 自动SSL证书）
+
+支持反向代理到所有内部服务，自动申请/续期Let's Encrypt免费SSL证书
+```yaml
+# services/reverse-proxy/docker-compose.yml
+version: '3.8'
+services:
+  nginx:
+    image: nginx:1.24.0-alpine
+    container_name: nginx
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      DOMAIN: ${DOMAIN}  # 你的主域名，比如example.com
+    volumes:
+      - ./conf/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./conf/conf.d:/etc/nginx/conf.d:ro
+      - ./html:/usr/share/nginx/html
+      - ./logs:/var/log/nginx
+      - ./certbot/conf:/etc/letsencrypt  # 证书持久化
+      - ./certbot/www:/var/www/certbot  # 证书验证目录
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - my-net
+    depends_on:
+      - certbot
+  
+  # 自动证书申请/续期服务
+  certbot:
+    image: certbot/certbot:latest
+    container_name: certbot
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    networks:
+      - my-net
+networks:
+  my-net:
+    external: true
+```
+`nginx.conf` 配置示例（`services/reverse-proxy/conf/nginx.conf`）：
+```nginx
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log warn;
+pid /var/run/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    sendfile on;
+    keepalive_timeout 65;
+    gzip on;
+    gzip_min_length 1k;
+    gzip_comp_level 5;
+    gzip_types text/plain application/javascript text/css application/xml application/json image/svg+xml;
+
+    # 内部服务上游定义
+    upstream gitlab { server gitlab:80; }
+    upstream zentao { server zentao:80; }
+    upstream filebrowser { server filebrowser:80; }
+    upstream minio { server minio:9000; }
+    upstream lsky { server lsky-pro:80; }
+
+    # HTTP自动跳转HTTPS
+    server {
+        listen 80;
+        server_name ${DOMAIN};
+        location /.well-known/acme-challenge/ { root /var/www/certbot; }
+        location / { return 301 https://$host$request_uri; }
+    }
+
+    # HTTPS配置
+    server {
+        listen 443 ssl http2;
+        server_name ${DOMAIN};
+
+        ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+        ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:ECDH:ECDH:AES:HIGH:!NULL:!aNULL:!MD5;
+        ssl_session_cache shared:SSL:10m;
+        ssl_session_timeout 10m;
+
+        # GitLab反向代理（路径前缀/gitlab）
+        location /gitlab/ {
+            proxy_pass http://gitlab/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            client_max_body_size 1024m;
+        }
+
+        # 禅道反向代理（路径前缀/zentao）
+        location /zentao/ {
+            proxy_pass http://zentao/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            client_max_body_size 100m;
+        }
+
+        # 文件共享反向代理（路径前缀/files）
+        location /files/ {
+            proxy_pass http://filebrowser/;
+            proxy_set_header Host $host;
+        }
+
+        # MinIO反向代理（路径前缀/minio）
+        location /minio/ {
+            proxy_pass http://minio/;
+            proxy_set_header Host $host;
+        }
+
+        # Lsky图床反向代理（路径前缀/images）
+        location /images/ {
+            proxy_pass http://lsky/;
+            proxy_set_header Host $host;
+        }
+    }
+}
+```
+首次启动后执行以下命令申请SSL证书：
+```bash
+docker exec -it certbot certbot certonly --webroot -w /var/www/certbot -d ${DOMAIN}
+```
+---
+### 2.10 Kafka 消息队列（KRaft模式，无需ZooKeeper）
+
+```yaml
+# services/kafka/docker-compose.yml
+version: '3.8'
+services:
+  kafka:
+    image: bitnami/kafka:3.6.1
+    container_name: kafka
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      KAFKA_CFG_NODE_ID: 0  # 单节点ID
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092  # 公网访问改为公网IP/域名
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "false"  # 生产环境关闭自动创建Topic
+      KAFKA_CFG_NUM_PARTITIONS: 3
+      KAFKA_CFG_DEFAULT_REPLICATION_FACTOR: 1
+    volumes:
+      - ./data:/bitnami/kafka
+    ports:
+      - "9092:9092"
+    networks:
+      - my-net
+    healthcheck:
+      test: ["CMD", "kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # 可选：Kafka管理界面
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    restart: always
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      - "8082:8080"
+    networks:
+      - my-net
+    depends_on:
+      - kafka
+networks:
+  my-net:
+    external: true
+```
+---
+### 2.11 RocketMQ 消息队列
+
+```yaml
+# services/rocketmq/docker-compose.yml
+version: '3.8'
+services:
+  namesrv:
+    image: apache/rocketmq:4.9.4
+    container_name: rocketmq-namesrv
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/namesrv/logs:/root/logs
+      - ./data/namesrv/store:/root/store
+    ports:
+      - "9876:9876"
+    networks:
+      - my-net
+    command: sh mqnamesrv
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9876"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  broker:
+    image: apache/rocketmq:4.9.4
+    container_name: rocketmq-broker
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      NAMESRV_ADDR: namesrv:9876
+      BROKER_ROLE: ASYNC_MASTER
+      BROKER_NAME: broker-a
+      JAVA_OPTS: "-server -Xms2g -Xmx2g -Xmn1g"  # 内存按需调整
+    volumes:
+      - ./data/broker/logs:/root/logs
+      - ./data/broker/store:/root/store
+    ports:
+      - "10909:10909"
+      - "10911:10911"
+    networks:
+      - my-net
+    depends_on:
+      - namesrv
+    command: sh mqbroker -n namesrv:9876
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10911"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # 可选：RocketMQ管理界面
+  dashboard:
+    image: apacherocketmq/rocketmq-dashboard:latest
+    container_name: rocketmq-dashboard
+    restart: always
+    environment:
+      JAVA_OPTS: -Drocketmq.namesrv.addr=namesrv:9876 -Drocketmq.configuration.console.port=8080
+    ports:
+      - "8083:8080"
+    networks:
+      - my-net
+    depends_on:
+      - namesrv
+      - broker
+networks:
+  my-net:
+    external: true
+```
+---
+###  2.12  Lsky-pro 兰空图床
+
+```yaml
+# services/lsky-pro/docker-compose.yml
+version: '3.8'
+services:
+  lsky-pro:
+    image: lsky-pro/lsky-pro:2.1
+    container_name: lsky-pro
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      # 数据库配置（连接前面部署的MySQL）
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${LSKY_DB_DATABASE}  # 默认lsky，需提前在MySQL创建
+      DB_USERNAME: ${LSKY_DB_USERNAME}
+      DB_PASSWORD: ${LSKY_DB_PASSWORD}
+      # Redis配置（可选，连接前面部署的Redis）
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # 站点配置
+      APP_URL: ${LSKY_APP_URL}  # 比如https://img.example.com
+      ADMIN_EMAIL: ${LSKY_ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${LSKY_ADMIN_PASSWORD}  # 初始管理员密码，务必修改
+    volumes:
+      - ./data:/var/www/html/storage/app  # 上传图片持久化
+    ports:
+      - "8084:80"
+    networks:
+      - my-net
+    depends_on:
+      - mysql
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+networks:
+  my-net:
+    external: true
+```
+> 启动前需在MySQL中创建`lsky`数据库：`CREATE DATABASE lsky CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
+---
+### 2.13 ElasticSearch 7.17 搜索引擎
+
+```yaml
+# services/elasticsearch/docker-compose.yml
+version: '3.8'
+services:
+  elasticsearch:
+    image: elasticsearch:7.17.10
+    container_name: elasticsearch
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      discovery.type: single-node  # 单节点模式，集群需修改配置
+      ES_JAVA_OPTS: -Xms2g -Xmx2g  # 内存按需调整，至少2G
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}  # 默认elastic密码，默认MyEsPass123!
+    volumes:
+      - ./data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    networks:
+      - my-net
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9200/_cluster/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+networks:
+  my-net:
+    external: true
+```
+---
+### 2.14  RabbitMQ 消息队列（带管理插件）
+
+```yaml
+# services/rabbitmq/docker-compose.yml
+version: '3.8'
+services:
+  rabbitmq:
+    image: rabbitmq:3.12.12-management-alpine
+    container_name: rabbitmq
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}  # 默认admin
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}  # 默认MyRabbitPass123!
+    volumes:
+      - ./data:/var/lib/rabbitmq
+      - ./conf/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf
+    ports:
+      - "5672:5672"  # 客户端通信端口
+      - "15672:15672"  # 管理界面端口
+    networks:
+      - my-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+networks:
+  my-net:
+    external: true
+```
+`rabbitmq.conf` 配置示例（`services/rabbitmq/conf/rabbitmq.conf`）：
+```conf
+loopback_users.guest = false  # 禁用guest远程登录
+default_user = app_user
+default_pass = MyRabbitPass123!
+listeners.tcp.default = 5672
+management.tcp.port = 15672
+disk_free_limit.absolute = 1GB
+vm_memory_high_watermark.relative = 0.7
+```
+---
+## 3 知识赋能
+
+### 3.1 全局环境变量配置文件（.env）
+
+在所有服务根目录创建`.env`文件，统一管理密码和配置：
+```env
+# 通用配置
+TZ=Asia/Shanghai
+DOMAIN=example.com  # 你的主域名
+FTP_HOST=your-server-ip  # 服务器公网IP
+MINIO_DOMAIN=img.example.com  # MinIO访问域名
+GITLAB_HOST=gitlab.example.com  # GitLab访问域名
+LSKY_APP_URL=https://img.example.com  # 图床访问域名
+
+# MySQL配置
+MYSQL_ROOT_PASSWORD=MyRootPass123!  # 务必修改为复杂密码
+MYSQL_PASSWORD=MyAppUserPass123!
+
+# Redis配置
+REDIS_PASSWORD=MyRedisPass123!
+
+# FTP配置
+FTP_USER=ftpuser
+FTP_PASSWORD=MyFtpPass123!
+
+# MinIO配置
+MINIO_ROOT_USER=minioadmin
+MINIO_PASSWORD=MyMinioPass123!
+
+# GitLab配置
+GITLAB_HOST=gitlab.example.com
+
+# 禅道配置
+ZENTAO_MYSQL_ROOT_PASSWORD=MyZentaoRootPass123!
+
+# Lsky-pro配置
+LSKY_DB_DATABASE=lsky
+LSKY_DB_USERNAME=app_user
+LSKY_DB_PASSWORD=${MYSQL_PASSWORD}
+LSKY_ADMIN_EMAIL=admin@example.com
+LSKY_ADMIN_PASSWORD=Admin123456!  # 务必修改
+
+# ElasticSearch配置
+ELASTIC_PASSWORD=MyEsPass123!
+
+# RabbitMQ配置
+RABBITMQ_USER=admin
+RABBITMQ_PASSWORD=MyRabbitPass123!
+
+# FileBrowser配置
+FILEBROWSER_USERNAME=admin
+FILEBROWSER_PASSWORD=Admin123456!  # 务必修改
+```
+---
+### 3.2 部署服务常用命令
+
+1. 进入对应服务目录，放置`docker-compose.yml`和配置文件
+2. 修改`.env`中的所有密码和域名配置
+3. 启动服务：
+   ```bash
+   docker-compose up -d
+   ```
+4. 查看服务状态：
+   ```bash
+   docker-compose ps
+   docker logs <容器名>  # 查看日志排查问题
+   
+   # 启动 / 停止 / 重启 / 删除
+   docker compose up -d              # 启动
+   docker compose ps                 # 查看状态
+   docker compose logs -f --tail=100 # 查看日志
+   docker compose restart            # 重启
+   docker compose down               # 停止并删除容器（数据保留）
+   docker compose down            # 保留数据卷（bind mount 数据仍在）
+   docker compose down -v         # 同时删除匿名卷
+   
+   # 查看状态与日志
+   docker compose ps
+   docker compose logs -f --tail=100
+   
+   # 特别提示
+   docker exec -it gitlab cat /etc/gitlab/initial_root_password   # 查看 GitLab 初始密码
+   docker exec -it elasticsearch curl -u elastic:Elastic@123456 localhost:9200  # 验证 ES
+   docker exec -it rabbitmq rabbitmqctl list_queues               # 查看 RabbitMQ 队列
+   ```
 ---
 
-# 2 CHM 文档生成器（ChmGenerator）
 
-## 1. 功能与适用场景
 
-> ChmGenerator 用于把一个包含 `.html` / `.htm` 文件的目录编译成 Windows CHM 帮助手册。
 
-主要功能：
-
-- 添加多个“源 HTML 目录”任务，一栏管理多个文档项目。
-- **单个生成**：选中任务后生成对应的 `.chm` 文件。
-- **批量生成**：按任务列表顺序依次编译全部 CHM，并显示总体进度。
-- 自动扫描源目录中的 `.html` / `.htm` 文件，生成：
-  - 按目录层级组织的目录树（TOC）；
-  - 页面内标题的子目录项；
-  - 以文件名称为关键词的索引（Index）；
-  - 默认主题优先选择 `index.html` / `index.htm`，否则使用排序后的第一个 HTML 页面。
-- 编译前把源目录复制到临时工作目录，并自动为没有 `id` 的标题补充锚点，**不修改原始文件**。
-- 调用 `hhc.exe` 编译，实时输出编译日志。
-- 界面实时显示 `hhc.exe` 是否可用、任务数量、编译进度和结果提示。
-- 输出路径自动推断为源目录同级的“文档标题.chm”，也可在任务列表中查看最终路径。
-
-适用场景：
-
-- 把已有的静态 HTML 帮助站点打包成单个 CHM 文件。
-- 为多个产品、多个版本的 HTML 文档目录批量生成 CHM。
-- 交付给只能使用 Windows 传统帮助查看器的离线环境。
-
-## 2. 界面说明
-
-> 主窗口默认尺寸 1180 × 820，最小尺寸 1020 × 700，采用“顶部横幅 + 编译环境 + 左侧任务 + 右侧执行/日志”的布局：
-
-```text
-┌──────────────────────────────────────────────────────────────┐
-│  标题栏：图标 / CHM 手册文档生成器 / 最小化 最大化 关闭 / 帮助 │
-├──────────────────────────────────────────────────────────────┤
-│  顶部横幅：应用名称、简介、hhc 状态、任务数量                  │
-├──────────────────────────────────────────────────────────────┤
-│  编译环境：hhc.exe 路径输入框 [浏览]  ● 状态                   │
-├───────────────────────────────────┬──────────────────────────┤
-│  任务列表                          │  生成控制                 │
-│  [添加源目录任务] [移除选中任务]   │  [生成选中的 CHM]        │
-│  ┌─────────────────────────────┐   │  [批量生成全部 CHM]      │
-│  │ 文档标题 │ 源目录 │ 输出路径 │   │  进度文字 / 进度条        │
-│  └─────────────────────────────┘   ├──────────────────────────┤
-│  底部提示                          │  运行日志      [清空日志] │
-└───────────────────────────────────┴──────────────────────────┘
-```
-
-### 2.1 主窗口区域与控件
-
-| 区域 / 控件 | 作用 |
-| --- | --- |
-| 标题栏 | 由 AyuUI 主题提供，包含窗口图标、标题、最小化、最大化、关闭；标题栏的帮助入口会打开“关于”对话框，显示工具名称、作者、版本和用途。 |
-| 顶部横幅 | 显示“CHM 文档生成器”和用途简介。右侧圆角标签显示 `hhc.exe` 状态和任务总数。 |
-| `hhc.exe` 状态标签 | 绿色圆点 + “hhc.exe 已就绪”表示路径存在；红色圆点 + “未找到 hhc.exe”表示不可用。路径输入框内容变化时会实时刷新。 |
-| 任务数量标签 | 显示当前任务数量，例如“3 个任务”。 |
-| 编译环境 - hhc.exe 输入框 | 可编辑的编译器路径，默认 `C:\Program Files (x86)\HTML Help Workshop\hhc.exe`。 |
-| 编译环境 - “浏览”按钮 | 打开文件选择框，过滤器为 `hhc.exe` 或任意 `*.exe`；选中后写入路径并在日志中记录。 |
-| 编译环境 - 状态圆点/文字 | 与顶部状态标签同步，显示编译器是否可用。 |
-| 任务列表 - 表格 | 只读、单选，共三列：文档标题、源 HTML 目录、输出 CHM 路径。无任务时显示“还没有任务，点击‘添加源目录任务’开始”。 |
-| “添加源目录任务”按钮 | 打开“选择源目录”窗口；选定目录后自动读取默认页面第一个 H1 作为标题，并推断输出路径。 |
-| “移除选中任务”按钮 | 删除任务列表中当前选中的一行；未选中任务或正在编译时不可用。 |
-| “生成选中的 CHM”按钮 | 生成当前选中任务的 CHM；未选中任务、未找到 `hhc.exe` 或正在编译时不可用。 |
-| “批量生成全部 CHM”按钮 | 按列表顺序依次生成全部任务；任务列表为空或正在编译时不可用。 |
-| 进度文字 | 默认显示“就绪”，生成过程中显示“正在生成…”“已完成 x / y”“批量完成：成功 x / y”等。 |
-| 进度条 | 单个生成成功时为 100，失败时为 0；批量生成按已完成任务数显示百分比。 |
-| 运行日志 | 深色只读日志面板，按 `[时:分:秒]` 输出启动信息、任务操作、`hhc.exe` 输出、成功/失败和异常信息，自动滚动到底部。 |
-| “清空日志”按钮 | 清空日志内容，并把进度文字重置为“就绪”；正在编译时不可用。 |
-| 底部提示 | 提示“添加目录后会自动推断文档标题和输出路径，输出 CHM 默认生成在源目录的同级位置”。 |
-
-- 编译期间，“添加”“移除”“浏览”“清空日志”和两个生成按钮都会禁用，避免重复操作；编译结束后恢复。
-
-### 2.2 “选择源目录”窗口
-
-> 点击“添加源目录任务”后打开的是软件自带的目录选择窗口，而不是系统文件夹对话框。
-
-| 控件 | 作用 |
-| --- | --- |
-| 当前路径栏 | 显示当前目录完整路径，鼠标悬停可看完整提示。 |
-| “上一级”按钮 | 返回父目录；已经在根目录时不可用。 |
-| “刷新”按钮 | 重新读取当前目录的子文件夹。 |
-| “快速访问”列表 | 提供桌面、文档、下载、图片、音乐、视频、用户目录，以及本机磁盘（本地磁盘、可移动磁盘、网络驱动器、光盘驱动器）。单击即可跳转。 |
-| “文件夹”列表 | 显示当前目录下的子文件夹和数量；双击或按 Enter 进入下一级；没有子文件夹时显示空提示。 |
-| “新建文件夹”按钮 | 在当前目录创建“新建文件夹”“新建文件夹 (2)”等不重名目录，创建后自动选中。 |
-| “取消”按钮 | 关闭窗口，不添加任务。 |
-| “选择此目录”按钮 | 如果选中了某个子文件夹，则返回该子文件夹；否则返回当前目录。 |
-| 忙碌遮罩 | 读取磁盘或目录时显示“正在读取文件夹…”，同时禁用主要控件，避免界面看起来卡死。 |
-
-- 窗口打开时的初始目录优先级：当前选中任务的源目录 → 最后一个任务的源目录 → 用户目录 → 第一个磁盘根目录 → 程序目录。
-
-## 3. 使用步骤
-
-1. 安装 [HTML Help Workshop](https://learn.microsoft.com/previous-versions/windows/desktop/htmlhelp/microsoft-html-help-1-4-sdk)，确认 `hhc.exe` 存在。
-2. 启动 `ChmGenerator.exe`。
-3. 确认顶部和“编译环境”区域显示“hhc.exe 已就绪”。如果显示“未找到 hhc.exe”，点击“浏览”选择实际路径。
-4. 点击“添加源目录任务”，在目录选择窗口中找到包含 `.html` / `.htm` 文件的目录，点击“选择此目录”。
-   - 文档标题默认取默认页面（`index.html` / `index.htm`，否则第一个 HTML 文件）的第一个 H1；
-   - 没有 H1 时回退到目录名；
-   - 输出路径默认为源目录同级的 `<文档标题>.chm`；文件名中的非法字符会替换为下划线。
-5. 在任务列表中选中一行，点击“生成选中的 CHM”生成单个文件。
-6. 或直接点击“批量生成全部 CHM”，按列表顺序编译全部任务。
-7. 在“运行日志”中查看过程与结果；成功后会弹出结果提示，并可在推断的输出路径找到 `.chm`。
-
-注意事项：
-
-- 任务列表只保存在当前运行内存中，关闭程序后不会保留，需要重新添加。
-- 文档标题和输出路径由程序自动推断，界面不提供修改入口；如需不同名称，请调整源目录名或默认页面的 H1 后重新添加任务。
-- 输出文件已存在时会被覆盖；如果 CHM 正在被帮助查看器打开，覆盖可能失败，请先关闭查看器。
-- 建议源目录中保持完整的相对路径结构（HTML、CSS、图片等），并在编译后用 Windows 帮助查看器打开 CHM，检查目录、索引和资源是否完整。
-
-## 4. CHM 生成规则
-
-| 项目 | 规则 |
-| --- | --- |
-| 扫描范围 | 源目录及所有子目录下的 `.html` / `.htm` 文件，按完整路径的字母顺序排序 |
-| 打包文件 | 源目录下所有文件（不限扩展名）都会写入 `[FILES]`，并保持相对路径 |
-| 页面标题 | 页面第一个 H1 的文本；没有 H1 时使用文件名（不含扩展名） |
-| 目录层级 | 每个 HTML 页面是一个一级目录项；页面内 H2 为第二级；H3 及更深的 H4~H6 统一归入第三级 |
-| 页面首个 H1 | 用作页面标题，不再额外生成重复的目录节点 |
-| 页面内其他 H1 | 按页面内章节处理，与 H2 同级 |
-| TOC 最大深度 | 固定为 3 级（页面 → H2/后续 H1 → H3~H6），嵌套保持闭合，不会越级 |
-| 标题锚点 | 已有 `id` 或 `name` 直接使用；否则在临时副本中自动生成 `sec-<级别>-<序号>` |
-| 锚点级别 | 原始 H4~H6 在锚点编号中按第 3 级处理，但原标签本身不变 |
-| 索引（Index） | 每个 HTML 文件一条，关键词为文件名（不含扩展名） |
-| 默认主题 | `index.html` / `index.htm`；没有时使用排序后的第一个 HTML 文件 |
-| CHM 标题 | 任务列表中自动推断的文档标题 |
-| 工程文件编码 | GBK（兼容 HTML Help Workshop 中文环境） |
-| 临时目录 | `%TEMP%\WpfChmBuild_<GUID>`，编译结束后自动删除 |
-| 输出文件 | 任务中记录的 `OutputChmPath`，默认在源目录同级 |
-| 原始文件 | 不被修改；补充锚点和写入工程文件都在临时副本中完成 |
-
-补充说明：
-
-- 标题文本会去掉内部 HTML 标签、解码 HTML 实体并压缩连续空白；空标题不生成目录项。
-- 自动锚点的序号在每个页面内从 1 开始递增。
-- CHM 工程语言设置为 `0x804 中文 (简体，中国)`，兼容性设置为 `1.1 or later`。
-- `hhc.exe` 的标准输出和标准错误都会实时写入运行日志；如果编译器没有生成有效 CHM，日志中会附带编译器输出。
-
-## 5. 限制与注意事项
-
-- **TOC 最多 3 级**：页面本身为第 1 级，H2/后续 H1 为第 2 级，H3~H6 为第 3 级，不能再细分。
-- **页面顺序不可手动调整**：按 HTML 文件的相对路径排序，无法在界面中拖动调整。
-- **标题和输出路径不可编辑**：由添加任务时自动推断。
-- **索引关键词只取文件名**：不使用 H1；不同目录下的同名文件会产生相同关键词。
-- **源 HTML 需为 UTF-8**：工具按 UTF-8 读取页面。GBK 等其他编码的页面可能出现中文乱码，建议先统一转换为 UTF-8。
-- **所有文件都会进入 CHM**：源目录中的源码、备份、临时文件等也会被打包，使用前应清理源目录。
-- **依赖外部编译器**：没有 `hhc.exe` 无法生成；CHM 是传统 Windows 帮助格式，不适用于现代浏览器或移动端。
-- **不支持中断**：编译期间界面会禁用相关按钮，但没有“取消生成”按钮。
-- **任务不持久化**：关闭程序后任务列表清空。
-
----
-
-# 3、HTML Base64 嵌入工具（HtmlBase64Embedder）
-
-## 1. 功能与适用场景
-
-> HtmlBase64Embedder 选择一个 HTML 项目目录，把页面实际会用到的本地图片、响应式图片、字体和光标嵌成 Base64 Data URI，并在窗口右侧用 WebView2 直接预览转换结果。源目录不会被修改。
-
-主要功能：
-
-- 递归处理项目中的 `.html` / `.htm`、外部 `.css`、`.js` / `.mjs`、`.json` / `.webmanifest`，以及引用了其他资源的 `.svg`。
-- 处理 HTML 属性：`src`、`srcset`、`poster`、懒加载常用的 `data-src`、`data-srcset`、`data-original`、`data-lazy`，以及内联 `style` 和 `<style>`。
-- 把本地 `<link rel="stylesheet">` 内联为 `<style>`，并递归内联其 `@import`。
-- 把本地 `<script src="...">` 内联为内联脚本，移除 `src`、`integrity`、`crossorigin`。
-- 处理 `<picture>` / `<source>` / `<img>` 的 `srcset`，保留 `1x`、`2x`、`480w` 这类描述符。
-- CSS：`url(...)`、`image-set(...)`、`-webkit-image-set(...)`、`@import`、`@font-face` 中的本地资源。
-- 脚本和清单：替换引号中的相对路径、站点根路径（`/assets/a.png`）以及 srcset 形式的字符串。
-- 字体：`.woff`、`.woff2`、`.ttf`、`.otf`、`.eot`；光标 `.cur` 同样嵌入。
-- 依赖报告：已嵌入、仍按文件引用、远程地址、未解析路径、磁盘上没有任何引用的图片和字体。
-- 图标（`rel` 含 `icon`）和 `as="image"` / `as="font"` 的本地地址会嵌入；本地样式表和脚本会内联进 HTML，音视频和其他非图片/字体资源继续保留文件引用。
-- 带 `#fragment` 的地址不嵌入，避免拆掉 SVG sprite。
-- 可选删除输出目录里已经嵌入、且没有剩余文件路径引用的图片、字体和光标。源目录不会被修改。
-- 转换完成后用 WebView2 打开输出中的入口页，也可以在下拉框切换其他 HTML 页面。
-- 提供命令行模式，适合脚本化核对转换结果。
-
-适用场景：
-
-- 把 HTML 演示页、说明页、报告页交付成尽量少依赖散落图片/字体文件的版本。
-- 压缩包、U 盘、演示机等离线环境下打开页面，避免相对路径变化导致资源丢失。
-- 归档 HTML 快照，减少后续拷贝遗漏资源的概率。
-
-## 2. 界面说明
-
-窗口标题为“HTML 资源文件 转Base64文档转化工具”，默认尺寸 1180 × 780，最小尺寸 980 × 640。
-
-```text
-┌──────────────────────────────────────────────────────────────┐
-│  HTML 图片 Base64 嵌入工具                                   │
-│  嵌入 img、srcset、CSS、JS、字体和静态清单中的本地资源……      │
-├──────────────────────────────────────────────────────────────┤
-│  项目目录：[输入框]                         [选择目录...]     │
-├──────────────────────────────────────────────────────────────┤
-│  输出目录：[输入框]                         [选择目录...]     │
-├──────────────────────────────────────────────────────────────┤
-│  [ ] 转换后删除输出目录中已成功嵌入、且不再被文件路径引用的…  │
-├───────────────────────────────┬──────────────────────────────┤
-│  转换日志                      │  网页预览                    │
-│  摘要文字                      │  [页面下拉框] [刷新]         │
-│  深色日志                      │  WebView2 预览区域           │
-├───────────────────────────────┴──────────────────────────────┤
-│  .NET Framework 4.8 | Version 1.0.0        [开始转换]        │
-└──────────────────────────────────────────────────────────────┘
-```
-
-### 2.1 区域与控件
-
-| 区域 / 控件 | 作用 |
-| --- | --- |
-| 标题栏 | 由 AyuUI 主题提供，包含最小化、最大化、关闭；标题栏的帮助入口会打开“关于”对话框，显示工具名称、作者、版本和用途。 |
-| 页面标题 | 显示“HTML 图片 Base64 嵌入工具”和功能简介。 |
-| 项目目录输入框 | 待转换的 HTML 项目根目录，可以手动输入。 |
-| 项目目录 - “选择目录...” | 打开系统文件夹选择框，选择现有项目根目录（不提供新建文件夹按钮）。 |
-| 输出目录输入框 | 转换结果输出目录，可以手动输入。 |
-| 输出目录 - “选择目录...” | 打开系统文件夹选择框，可以新建输出目录。 |
-| 删除选项复选框 | 文案为“转换后删除输出目录中已成功嵌入、且不再被文件路径引用的图片和字体（默认关闭）”。勾选后才会删除输出副本。 |
-| 转换日志 - 摘要文字 | 初始为“等待开始...”，转换中显示“正在扫描依赖并转换...”，完成后显示 HTML/CSS/JS/JSON/SVG 数量、嵌入图片/字体/其他数量，以及跟踪、未解析、未引用、失败数量。 |
-| 转换日志 - 日志框 | 深色只读日志，输出每个文件的处理结果、嵌入大小、跳过远程、未解析、未被引用、删除副本和错误信息。 |
-| 网页预览 - 页面下拉框 | 转换完成后列出所有成功处理的 HTML 文件，标签为相对输出目录的路径；切换后刷新预览。 |
-| 网页预览 - “刷新”按钮 | 重新加载当前下拉框选中的 HTML；没有可预览页面或 WebView2 未就绪时不可用。 |
-| 网页预览区域 | 用 WebView2 显示输出页面。WebView2 未初始化或不可用时显示占位提示。 |
-| 版本文字 | 初始显示“.NET Framework 4.8 / Version 1.0.0”；打开“关于”后会显示带程序名称和版本的文字。 |
-| “开始转换”按钮 | 校验目录后开始转换；转换期间按钮禁用，结束后恢复。 |
-
-转换开始前会做三项校验：
-
-1. 项目目录必须非空且存在；
-2. 输出目录必须已填写；
-3. 输出目录不能与源目录相同，也不能位于源目录内部。
-
-## 3. 使用步骤
-
-1. 运行 `HtmlBase64Embedder.exe`。
-2. 在“项目目录”选择 HTML 项目根目录，示例工程是 `SampleHtmlProject`。
-3. 在“输出目录”选择一个与源目录分开的新目录。输出不能等于源目录，也不能放在源目录里面。
-4. 如果需要尽量单文件化图片和字体，再勾选删除选项。
-5. 点击“开始转换”。右侧会打开入口页；日志和摘要中会显示依赖统计。
-6. 用“刷新”或页面下拉框查看输出目录中的其他 HTML。
-
-转换完成后：
-
-- 源目录保持不变；
-- 输出目录会先完整复制源目录的文件结构，再对可处理文件进行改写；
-- 入口页按 `index.html` / `index.htm` → `default.html` / `default.htm` → 其他页面路径排序选择；
-- 如果本机没有 WebView2 运行时，转换仍然可以完成，只是右侧预览不可用。
-
-### 命令行模式
-
-不打开窗口，适合脚本化转换或核对结果：
-
-```bat
-HtmlBase64Embedder.exe --convert "D:\site" "D:\site-embedded"
-HtmlBase64Embedder.exe --convert "D:\site" "D:\site-embedded" --delete
-```
-
-说明：
-
-- 第 1 个参数必须是 `--convert`，第 2 个参数是源目录，第 3 个参数是输出目录，`--delete` 可选。
-- 日志写到输出目录的 `_convert-log.txt`，包含逐文件日志、统计行和入口页路径。
-- 退出码：`0` 表示完成；`2` 表示有文件级失败；`1` 表示转换过程抛出异常。
-- 命令行模式不会执行界面上的“输出不能位于源目录内部”校验，请自行保证两个目录分开。
-- 程序是 Windows GUI 程序，命令行模式不会输出控制台日志，请查看 `_convert-log.txt`。
-
-## 4. 处理规则
-
-### 4.1 文件与路径
-
-- 先递归复制源目录中的所有文件到输出目录，保持相对路径；
-- 相对路径按当前 HTML、CSS、JS、JSON 或 SVG 文件所在目录解析；
-- 以 `/` 开头、但不是 `//` 的地址按项目根目录解析；
-- 查询串在解析时去掉；`#fragment` 保留原引用，不嵌入；
-- `http:`、`https:`、`blob:`、`file:`、`//` 开头的地址不改写，计入“远程跳过”；
-- `data:`、`javascript:`、`mailto:`、`tel:`、`about:` 和只有 `#` 的地址忽略；
-- 项目目录之外的路径只记录并跳过，不会读取；
-- 磁盘绝对路径（如 `C:\...`）只记录并跳过；
-- 路径不存在时计入“未解析”。
-
-### 4.2 嵌入范围
-
-| 类型 | 处理方式 |
-| --- | --- |
-| 图片 | `.png`、`.jpg`、`.jpeg`、`.gif`、`.bmp`、`.webp`、`.svg`、`.ico`、`.avif` 转为 Data URI |
-| 字体 | `.woff`、`.woff2`、`.ttf`、`.otf`、`.eot` 转为 Data URI |
-| 光标 | `.cur` 转为 Data URI |
-| 音视频 | `.mp4`、`.webm`、`.ogg`、`.mp3`、`.wav` 不嵌入，只跟踪文件引用 |
-| 本地样式表 | `<link rel="stylesheet">` 内联为 `<style>`；样式表文件本身仍会复制到输出目录 |
-| 本地脚本 | `<script src>` 内联为内联脚本；脚本文件本身仍会复制到输出目录 |
-| 远程资源 | 原样保留，不做下载或改写 |
-
-### 4.3 HTML
-
-- 处理 `src`、`srcset`、`data-src`、`data-srcset`、`data-original`、`data-lazy`、`poster`；
-- 处理 `xlink:href` 等以 `:href` 结尾的属性和普通 `href`（仅图标、`as="image"` / `as="font"`、SVG 的 `image` / `use` / `feimage` / `cursor` 等会嵌入）；
-- 处理内联 `style`、`<style>` 内容和 `on*` 事件属性中的字符串；
-- 普通超链接（例如 `<a href="assets/a.svg">`）不会嵌入，只会保留文件路径并记为“跟踪文件引用”；
-- 本地 `<link rel="stylesheet">` 会被替换成 `<style media="...">`，其 `@import` 会递归内联，并用循环集合避免重复导入；
-- 本地 `<script src>` 会被替换为内联脚本，并移除 `src`、`integrity`、`crossorigin`；
-- 如果 `<head>` 中缺少 `X-UA-Compatible`，会补充 `<meta http-equiv="X-UA-Compatible" content="IE=edge">`；
-- 输出 HTML 由 HtmlAgilityPack 重新序列化，格式化细节可能与源文件不同。
-
-### 4.4 CSS
-
-- 处理 `url(...)`、`image-set(...)`、`-webkit-image-set(...)`；
-- `image-set` 中的裸路径会补上引号并转为 Data URI，描述符保留；
-- `@font-face` 中的字体地址按普通 `url(...)` 处理；
-- 独立的 `.css` 文件中的 `@import` 只记录为文件引用，不直接内联；当该 CSS 通过 `<link rel="stylesheet">` 内联进 HTML 时，`@import` 才会递归内联。
-
-### 4.5 JS / JSON
-
-- 只处理引号字符串字面量（单引号、双引号、模板字符串）；
-- 跳过包含换行、长度超过 4096 字符、模板字符串中含 `${`、以及已经是 `data:` 的字符串；
-- 字符串中包含逗号或 srcset 描述符时，尝试按 srcset 解析；
-- 其他字符串如果看起来像资源路径（有可嵌入扩展名，或以 `./`、`../`、`/` 开头，或包含 `/`、`\`），会尝试解析并嵌入；
-- `.json` / `.webmanifest` 复用同一套字符串处理逻辑，只做字符串层面的替换，不校验 JSON 结构。
-
-### 4.6 SVG
-
-- 处理 SVG 内部的 `<style>` 和 `href`、`xlink:href`、`src`、`style` 属性；
-- 引用的本地 SVG/图片会嵌入；
-- 带 `#fragment` 的引用不嵌入，避免破坏 sprite；
-- 只有内容发生变化时才重写输出文件。
-
-### 4.7 依赖统计与删除
-
-- “嵌入图片”“嵌入字体”“嵌入其他”按**引用次数**计数；同一个文件被多次引用时只读取一次，每个引用各写一份 Data URI；
-- “跟踪文件引用”表示该文件被识别到，但按规则保留为文件路径；
-- “未解析”表示路径指向项目内但文件不存在；
-- “未被引用”表示磁盘上的图片、字体、光标文件在扫描中没有被任何地方引用；
-- 勾选删除选项后，只删除“至少被嵌入过一次，并且没有剩余文件路径指向它”的输出副本；
-- 普通超链接指向的图片、带 `#fragment` 的引用、没有被引用的孤立文件都会保留；
-- 删除选项不会删除 CSS、JS、HTML 或音视频文件；
-- 日志中的远程地址最多列出 40 条，未解析和未被引用最多各列出 80 条，超出部分只保留总数。
-
-## 5. 示例工程
-
-`SampleHtmlProject` 用于核对转换能力：
-
-- `index.html`：`img[srcset]`、`<picture><source srcset>`、内联脚本字符串、远程图片和远程链接；
-- `css/site.css`：`@import`、`@font-face`、`url(...)`、`image-set` 和 `-webkit-image-set`；
-- `css/extra.css`：被 `@import` 引入的 CSS，包含 `url(...)` 背景；
-- `js/gallery.js`：普通路径、站点根路径 `/assets/demo.svg` 和 srcset 字符串；
-- `manifest.webmanifest`：图标路径；
-- `assets/sprite.svg`：引用另一张 SVG（`demo.svg`）；
-- `assets/unused.svg`：只出现在普通超链接里，应保留文件路径；
-- `assets/orphan.svg`：没有任何引用，应出现在“未被引用”日志中；
-- `login.html`：一个较大的独立页面，主要用于验证多 HTML 页面处理和预览下拉切换；其样式表和脚本来自 CDN，会按远程地址保留；
-- `https://...` 开头的资源：应原样保留。
-
-> `css/site.css` 引用了 `assets/demo.woff2`，但当前仓库没有附带这个字体文件，因此它会作为“未解析”示例出现。放入任意真实的 `.woff2` 文件后，即可验证字体嵌入。
-
-## 6. 限制与注意事项
-
-- 只做静态扫描，运行时拼接出来的路径无法发现，例如 `"img/" + name + ".png"`；这类文件会记在“未被引用”或“未解析”里。
-- `<base href>` 会改变浏览器自己的解析规则，本工具仍按文件所在目录和项目根目录解析，转换后需要看一眼预览。
-- 图片和字体会完整嵌入，很大的图片会让 HTML 明显变大，没有体积上限保护。
-- 音视频不会嵌入，只在日志中跟踪。
-- 带 `#fragment` 的地址不会嵌入，SVG sprite 会保持原样。
-- 远程地址不会下载；输出页面仍依赖这些远程资源。
-- 普通超链接指向的图片不会嵌入，删除选项也不会删除它。
-- 脚本和 JSON 中的普通字符串只要“看起来像路径”就会尝试解析，可能出现“未解析”记录，但不影响页面运行。
-- HTML 会被重新序列化，注释、属性顺序、缩进等可能与源文件不同。
-- 预览依赖 WebView2；没有运行时时只能使用转换和日志功能。
-- 输出目录不能等于或位于源目录内部；命令行模式不做这项校验。
-
----
-
-# 4、多尺寸 ICO 图标工具（FavIconMaker）
-
-## 1. 软件背景与解决的问题
-
-FavIconMaker 是工具箱中的第三个桌面程序，用于在本地快速制作网站 favicon 或 Windows 应用图标。
-
-网页 favicon 和 Windows 应用图标通常需要 16×16、32×32、48×48、256×256 等多个尺寸。手工从设计稿逐个导出、再合并成一个 `.ico` 比较繁琐；使用在线工具又需要上传图片。FavIconMaker 把这件事简化为“在界面里调好效果，点击一次导出”。
-
-它主要解决：
-
-- 没有现成图标时，用 1~3 个文字快速生成纯色或渐变图标；
-- 已有 logo/图片时，直接加圆角、白色描边、外投影并导出多尺寸 ICO；
-- 已有 `.ico` 需要查看、复用其中某个尺寸时，拆帧并批量导出 PNG；
-- 不希望把图标素材上传到第三方在线服务。
-
-## 2. 功能与适用场景
-
-主要功能：
-
-- 两种图标模式：自定义文字图标、导入图片图标。
-- 实时预览 128、48、32、16 四种尺寸，棋盘格表示透明区域。
-- 颜色选择器支持饱和度/明度二维取色、色相条和 16 个常用预设色。
-- 文字模式支持主背景色、渐变终点色、渐变角度、文字颜色。
-- 图片模式支持本地 PNG / JPG / JPEG / BMP / WebP，自动按比例铺满并裁剪为圆角。
-- 圆角半径、白色外描边、外投影效果可调。
-- 目标尺寸支持 16/32/48/64/128/256 勾选，也可输入 8~256 的自定义尺寸。
-- 导出一个包含多种尺寸帧的 `.ico` 文件，默认文件名 `favicon.ico`。
-- 打开现有 `.ico`，按尺寸拆分显示，并可批量导出为 PNG。
-- 生成的 ICO 使用 PNG 压缩帧，支持透明背景。
-
-适用场景：
-
-- 给网站、内部工具、演示页面制作 favicon。
-- 给 Windows 桌面程序准备多尺寸 ICO。
-- 用文字快速做占位图标或简单品牌图标。
-- 检查现有 ICO 中包含哪些尺寸，并导出 PNG 用于文档或再设计。
-
-## 3. 界面说明
-
-> 窗口标题为“WPF 多尺寸 ICO 图标制作与拆分工具”，默认尺寸 960 × 780。界面分左右两栏：左侧是固定宽度的设置区，可纵向滚动；右侧上方是多尺寸预览，下方是 ICO 拆分结果。
-
-```text
-┌─────────────────────────────┬────────────────────────────────┐
-│  图标模式设置                │  实时多尺寸预览                 │
-│  ○ 自定义文字图标            │  ┌──────────────────────────┐  │
-│  ○ 导入图片图标              │  │ 128×128  48×48  32×32 16×16│  │
-│                              │  │        （棋盘格背景）      │  │
-│  [显示文字]                  │  └──────────────────────────┘  │
-│  [主背景色]  [渐变终点色]     ├────────────────────────────────┤
-│  [√] 启用线性渐变  [角度]     │  现有 .ICO 图标拆分提取器       │
-│  [文字颜色]                  │  [打开 .ICO 文件拆分] [批量导出 PNG] │
-│  [选择本地图片 ...]          │  ┌──────────────────────────┐  │
-│                              │  │ 拆出的各尺寸图标（棋盘格） │  │
-│  2. 裁剪、描边与阴影特效      │  │ 128×128  64×64  48×48 ... │  │
-│  圆角半径 / 白色外描边        │  └──────────────────────────┘  │
-│  [√] 启用外投影效果           │                                │
-│                              │                                │
-│  3. 目标输出尺寸              │                                │
-│  [√] 16 ... [√] 256          │                                │
-│  [自定义尺寸输入框]           │                                │
-│  [生成并导出多尺寸 .ICO 文件] │                                │
-└─────────────────────────────┴────────────────────────────────┘
-```
-
-### 3.1 左侧设置区
-
-| 区域 / 控件 | 作用 |
-| --- | --- |
-| 标题栏 | 由 AyuUI 主题提供，显示窗口标题，并提供最小化、最大化、关闭按钮。 |
-| “图标模式设置”标题 | 左侧设置区标题。 |
-| “自定义文字图标”单选按钮 | 切换到文字模式；文字相关设置显示，图片设置保留但图片内容不参与渲染。启动时默认选中。 |
-| “导入图片图标”单选按钮 | 切换到图片模式；文字参数面板隐藏，使用已加载的图片渲染。 |
-| “显示文字 (建议1~3字)”输入框 | 输入图标上的文字，默认 `W`；修改后立即刷新预览。 |
-| “主背景色 (Hex)”颜色控件 | 文字模式的纯色背景，或渐变起始色，默认 `#0078D7`。 |
-| “渐变终点色 (Hex)”颜色控件 | 勾选渐变时使用的结束色，默认 `#6B69D6`。 |
-| “启用线性渐变背景”复选框 | 默认勾选；取消后使用主背景色纯色填充，渐变终点色和角度不再参与渲染。 |
-| “渐变角度”滑块 | 范围 0~360，默认 45；右侧显示整数角度。只有勾选渐变时可用。 |
-| “文字颜色 (Hex)”颜色控件 | 文字颜色，默认白色。 |
-| “选择本地图片 (PNG / JPG / BMP)...”按钮 | 打开图片选择框，实际过滤 `*.png;*.jpg;*.jpeg;*.bmp;*.webp`；选中后自动切换到图片模式并刷新预览。按钮在两种模式下都可见。 |
-| “2. 裁剪、描边与阴影特效”标题 | 形状参数分组标题。 |
-| “圆角半径”滑块 | 范围 0~50，默认 22；右侧显示整数百分比。0 为直角，50 为最大圆角（方形内容时为圆形）。 |
-| “白色外描边”滑块 | 范围 0~20，默认 0.03；按内容尺寸比例计算描边宽度，描边颜色固定为白色。 |
-| “启用外投影效果 (DropShadow)”复选框 | 默认勾选；开启后为整个图标添加黑色投影，并在四周预留透明边距。 |
-| “3. 目标输出尺寸 (像素)”标题 | 输出尺寸分组标题。 |
-| 16×16 / 32×32 / 48×48 / 64×64 / 128×128 / 256×256 复选框 | 选择导出 ICO 中包含的固定尺寸；默认全部勾选。 |
-| “自定义附加尺寸”输入框 | 输入额外尺寸，默认 `24, 96`；支持英文逗号、中文逗号和空格分隔，仅接受 8~256 的整数。 |
-| “生成并导出多尺寸 .ICO 文件”按钮 | 按当前设置和尺寸生成图标，打开保存对话框导出单个多尺寸 ICO。 |
-| 左侧滚动条 | 窗口高度不足时纵向滚动设置区。 |
-
-### 3.2 颜色选择器
-
-三个颜色参数使用同一个下拉式调色板控件：
-
-- 顶部按钮显示当前颜色块、颜色值和 `▼`，点击展开调色板。
-- 调色板上方是饱和度/明度二维区域，按住鼠标拖动取色。
-- 中间是色相彩虹条，拖动改变色相。
-- 下方是 16 个预设色按钮（Office 蓝、紫、绿、橙、红、黄、青、紫红，以及白、多级灰、黑和深蓝），单击即选中并关闭面板。
-- 点击调色板外部会关闭面板。
-- 当前实现不提供直接输入十六进制字符串的输入框，也没有 Alpha 透明度滑块；控件显示的颜色值只是展示。
-
-### 3.3 右侧预览与拆分
-
-| 区域 / 控件 | 作用 |
-| --- | --- |
-| “实时多尺寸预览”区域 | 在棋盘格背景上显示 128×128、48×48、32×32、16×16 四个预览图。任何渲染参数变化都会刷新预览。 |
-| 预览尺寸标签 | 分别标注 128×128、48×48、32×32、16×16。 |
-| “现有 .ICO 图标拆分提取器”标题 | 右侧拆分区标题。 |
-| “打开 .ICO 文件拆分”按钮 | 选择现有 `.ico`，清空上一次结果并读取其中所有尺寸帧，按像素宽度从大到小显示。 |
-| “批量导出为 PNG”按钮 | 把当前拆分结果逐个导出为 PNG；没有拆分结果时不可执行。 |
-| 拆分结果网格 | 用棋盘格背景展示每个尺寸帧及其 `宽×高` 标签，可横向/纵向滚动。 |
-
-预览始终只生成 128、48、32、16 四种尺寸，与左侧勾选的目标输出尺寸无关；自定义尺寸不会出现在预览中。
-
-## 4. 参数说明
-
-| 参数 | 默认值 | 取值范围 / 说明 | 作用 |
-| --- | --- | --- | --- |
-| 图标模式 | 自定义文字图标 | 文字 / 图片 | 决定渲染文字还是已加载的图片。 |
-| 显示文字 | `W` | 任意文本，界面建议 1~3 字 | 文字模式下居中绘制；空文本时只绘制背景。 |
-| 主背景色 | `#0078D7` | 任意颜色 | 纯色背景，或渐变起始色。 |
-| 渐变终点色 | `#6B69D6` | 任意颜色 | 仅勾选渐变时参与渲染。 |
-| 启用线性渐变背景 | 开 | 开 / 关 | 开：主背景色到终点色的线性渐变；关：主背景色纯色。 |
-| 渐变角度 | 45° | 0~360 | 控制渐变方向；未启用渐变时控件不可用。 |
-| 文字颜色 | 白色 | 任意颜色 | 文字填充色。 |
-| 本地图片 | 无 | PNG / JPG / JPEG / BMP / WebP | 图片模式的内容源；按短边铺满后居中裁剪，并应用圆角裁切。 |
-| 圆角半径 | 22% | 0~50% | 背景和图片的圆角大小；按内容区域短边比例计算，50% 时方形内容变为圆形。 |
-| 白色外描边 | 0.03（界面显示 0） | 0~20 | 沿圆角轮廓绘制白色描边；实际线宽为 `max(1, 内容尺寸 × 比例)`，因此 0.03 虽显示为 0，仍有至少 1 像素描边。 |
-| 启用外投影效果 | 开 | 开 / 关 | 添加黑色 DropShadow；开启时四周预留约 8% 的透明边距，图标主体会相应缩小。 |
-| 目标固定尺寸 | 16/32/48/64/128/256 全选 | 可多选 | 决定导出 ICO 中包含哪些固定尺寸。 |
-| 自定义附加尺寸 | `24, 96` | 8~256 的整数，支持 `,`、`，`、空格分隔 | 在固定尺寸之外追加尺寸；重复值自动合并，非法值忽略。 |
-| 预览尺寸 | 128/48/32/16 | 固定 | 仅用于界面预览，不随目标尺寸变化。 |
-| 导出文件名 | `favicon.ico` | 任意 `.ico` 路径 | 保存对话框的默认文件名。 |
-
-渲染细节：
-
-- 文字使用 `Microsoft YaHei`、粗体，字号按内容区域高度计算：单字约为 58%，多字约为 42%；文字宽度超过内容宽度 82% 时会自动缩小。
-- 文字在内容区域居中绘制，背景铺满内容区域；圆角同时作用于文字背景和图片裁剪，描边沿圆角轮廓绘制。
-- 图片模式使用“铺满”缩放（取宽高比例中较大的一个），因此非正方形图片可能被裁掉边缘。
-- 投影方向为 315°，深度约为尺寸的 3%，模糊半径约为 8%，不透明度 0.45；开启投影会通过透明边距影响最终内容大小。
-- 文字颜色可以自由调整；字体和描边颜色当前固定，界面不提供修改入口。
-
-## 5. 生成并导出 ICO
-
-1. 运行 `FavIconMaker.exe`，默认进入文字模式，显示 `W` 和蓝色到紫色的渐变预览。
-2. 选择“自定义文字图标”或“导入图片图标”：
-   - 文字模式：在“显示文字”中输入文字，调整主背景色、渐变终点色、渐变角度和文字颜色；
-   - 图片模式：点击“选择本地图片 (PNG / JPG / BMP)...”，选择 `png`、`jpg`、`jpeg`、`bmp` 或 `webp` 文件。加载成功后会自动切换到图片模式。
-3. 调整“圆角半径”“白色外描边”和“启用外投影效果”，观察右侧 128/48/32/16 预览。
-4. 在“目标输出尺寸”中勾选需要的固定尺寸，并在“自定义附加尺寸”中输入额外尺寸（可选）。
-5. 点击“生成并导出多尺寸 .ICO 文件”。
-6. 在保存对话框中选择目录和文件名，默认文件名为 `favicon.ico`。
-7. 保存成功后弹出提示，显示单个 ICO 文件中包含的尺寸帧数量。
-8. 用文件资源管理器或图标查看器确认结果；网站使用时把 `favicon.ico` 放到站点根目录，并在 HTML 中引用即可。
-
-补充说明：
-
-- 至少要有一个有效尺寸（固定尺寸勾选或自定义尺寸合法），否则会提示“请至少选择一个有效尺寸（8~256）！”并停止导出。按默认勾选和默认自定义值 `24, 96`，一次会生成 8 种尺寸帧。
-- 导出的 ICO 是一个包含多帧的单一文件，每帧使用 PNG 压缩、32 位像素；256×256 在 ICO 目录项中按规范记为 0，但实际尺寸仍是 256。
-- 预览只覆盖 16/32/48/128 四种常见尺寸；64、96、24 或 256 等尺寸需要导出后用图标查看器确认。
-- 如果图片模式尚未加载图片，预览中没有图片内容，只会显示透明背景和可能存在的描边。
-
-## 6. 拆分现有 ICO 并导出 PNG
-
-1. 点击右侧“打开 .ICO 文件拆分”。
-2. 选择一个 `.ico` 文件。工具会清空之前的拆分结果，读取其中所有尺寸帧，并按宽度从大到小排列。
-3. 在棋盘格网格中查看每个尺寸帧及其 `宽×高` 标签。
-4. 点击“批量导出为 PNG”，选择保存文件夹。
-5. 工具会为每个帧生成 `icon_宽x高.png`，例如 `icon_128x128.png`，并提示导出的 PNG 数量。
-
-说明：
-
-- 拆分结果只用于查看和导出 PNG，不会把拆出的帧重新组合成新的 ICO。
-- 如果 ICO 中存在多个相同尺寸的帧，导出的 PNG 文件名会相同，后写入的文件会覆盖先写入的文件。
-- 没有拆分结果时，“批量导出为 PNG”不可用。
-
-## 7. 限制与注意事项
-
-- FavIconMaker 基于 .NET 8，需要 .NET 8 Desktop Runtime；安装包和 zip 不包含该运行时，需要单独安装。
-- 颜色只能通过下拉调色板选择，不能直接输入十六进制，也没有透明度/Alpha 控制。
-- 字体固定为微软雅黑粗体，描边颜色固定为白色，界面不提供修改入口。
-- 界面当前只导出“一个包含多尺寸帧的 ICO”，不提供按尺寸分别导出多个独立 ICO 的入口；拆分功能导出的是 PNG。
-- 预览固定为 128/48/32/16，无法预览自定义尺寸或其他目标尺寸。
-- 图片模式使用铺满裁剪，非正方形图片可能丢失边缘；需要完整图片时应先在外部补成正方形。
-- 图片选择框允许 `.webp`，但实际能否解码取决于系统的 WIC 图像编解码器；无法打开时请先转换为 PNG/JPG。
-- 开启投影会占用约 8% 的透明边距，图标主体会变小；关闭投影可获得更大的内容区域。
-- 尺寸范围限制为 8~256，超出范围的固定尺寸不存在，自定义值会被忽略。
-- 界面不保存配置、不支持撤销/重做或拖放图片，关闭程序后参数恢复默认值。
-
----
-
-# 5、构建
-
-## 1. 前置条件
-
-- Windows 10 / Windows 11；
-- Visual Studio 2022 17.8+ 或 2026，安装“.NET 桌面开发”工作负载；
-- .NET Framework 4.8 开发工具/目标包；
-- .NET 8 SDK（FavIconMaker 目标为 `net8.0-windows`）；
-- 首次构建需要还原 NuGet 包。
-
-由于解决方案包含 FavIconMaker，仅使用旧版 Visual Studio 2019 或缺少 .NET 8 SDK 的环境可能无法完成整个解决方案的构建。HTML Help Workshop 不是编译源码的必要条件，只在运行 ChmGenerator 生成 CHM 时需要。
-
-## 2. 使用脚本构建
-
-在仓库根目录运行：
-
-```bat
-scripts\Build.bat
-```
-
-可选参数：
-
-```bat
-scripts\Build.bat --no-pause
-```
-
-脚本行为：
-
-1. 使用 `vswhere` 查找 MSBuild；
-2. 找不到时回退搜索 Visual Studio 18 / 2022 / 2019 的 Community、Professional、Enterprise、BuildTools；
-3. 拒绝 `C:\Windows\Microsoft.NET\Framework` 下的旧版 MSBuild；
-4. 执行 NuGet 还原和 Release 重新生成整个解决方案：
-
-```text
-MSBuild HtmlBase64Embedder.sln /restore /t:Rebuild
-        /p:Configuration=Release /p:Platform="Any CPU"
-        /p:RestorePackagesConfig=true
-```
-
-5. 检查三个 exe 是否生成（含 `FavIconMaker\bin\Release\net8.0-windows\FavIconMaker.exe`）。
-
-成功后的程序：
-
-```text
-HtmlBase64Embedder\bin\Release\HtmlBase64Embedder.exe
-ChmGenerator\bin\Release\ChmGenerator.exe
-FavIconMaker\bin\Release\net8.0-windows\FavIconMaker.exe
-```
-
-## 3. 使用 Visual Studio 或 dotnet 构建
-
-打开 `HtmlBase64Embedder.sln`，选择 `Release | Any CPU` 后生成即可。解决方案平台名是 `Any CPU`，两个 .NET Framework 工程按 Configuration 设置 `bin\Release`，FavIconMaker 按 SDK 默认输出到 `bin\Release\net8.0-windows`。
-
-也可以只构建图标工具：
-
-```bat
-dotnet build FavIconMaker\FavIconMaker.csproj -c Release
-```
-
----
-
-# 6、打包
-
-## 1. 打包命令
-
-```bat
-scripts\Package.bat
-```
-
-可选：
-
-```bat
-scripts\Package.bat --no-pause
-```
-
-`Package.bat` 只是 ASCII 批处理入口，实际逻辑在 `scripts\Package.ps1`（UTF-8 BOM），可以避免 cmd 在解析含中文的批处理时出现乱码和命令错位。
-
-双击运行结束后窗口会停留在“按任意键继续”，出错时也不会一闪而退；命令行或 CI 可传入 `--no-pause` 关闭暂停。
-
-## 2. 打包前置条件
-
-- 已安装 **Inno Setup 6**。脚本会在 `Program Files`、`Program Files (x86)` 和注册表中查找 `ISCC.exe`，找不到时直接报错并停止。
-- 需要 `htmlhelp.exe`（HTML Help Workshop 安装程序）。查找顺序：
-  1. `HTMLHELP_EXE` 环境变量；
-  2. `ChmGenerator\htmlhelp.exe`；
-  3. `scripts\htmlhelp.exe`；
-  4. `C:\Users\ASUS\Downloads\htmlhelp.exe`。
-
-  仓库中已跟踪 `ChmGenerator\htmlhelp.exe`，因此本地和 CI 默认使用这一份。
-
-## 3. 打包流程
-
-1. 调用 `Build.bat --no-pause` 重新编译解决方案；
-2. 如果 `publish` 中存在正在运行的已安装程序，先结束占用该目录的进程；
-3. 清空并重建 `publish`；
-4. 为每个模块建立独立的临时暂存目录（`<模块>\obj\packaging\stage`）；
-5. 复制该模块的 Release 输出，排除 `*.pdb` / `*.xml`；
-6. 复制根目录 `README.md` 和对应的运行说明（改名为 `运行说明.txt`）；
-7. ChmGenerator 额外复制 `htmlhelp.exe`；
-8. 为每个模块生成应用 zip 包；
-9. 调用 `ISCC.exe`，分别编译 `scripts\setup\ChmGenerator.iss`、`HtmlBase64Embedder.iss` 和 `FavIconMaker.iss`；
-10. 生成安装程序后清理暂存目录。
-
-版本号自动读取：ChmGenerator 和 HtmlBase64Embedder 从 `Properties\AssemblyInfo.cs` 读取；FavIconMaker 从 `FavIconMaker.csproj` 的 `<Version>` 读取，未显式配置时按 `1.0.0` 处理。如果版本号是四段且最后一段为 `0`，会去掉最后一段（例如 `1.0.0.0` → `1.0.0`）。
-
-## 4. 产物
-
-`publish` 目录为平铺结构，只保留安装包和应用 zip 包：
-
-| 路径 | 内容 |
-| --- | --- |
-| `publish\ChmGenerator_Setup_V1.0.0.exe` | CHM 生成器安装程序 |
-| `publish\ChmGenerator_V1.0.0.zip` | CHM 生成器免安装包，包含 `htmlhelp.exe` |
-| `publish\HtmlBase64Embedder_Setup_V1.0.0.exe` | HTML Base64 嵌入工具安装程序 |
-| `publish\HtmlBase64Embedder_V1.0.0.zip` | HTML Base64 嵌入工具免安装包 |
-| `publish\FavIconMaker_Setup_V1.0.0.exe` | 多尺寸 ICO 图标工具安装程序 |
-| `publish\FavIconMaker_V1.0.0.zip` | 多尺寸 ICO 图标工具免安装包 |
-
-> 不再生成源码压缩包。实际文件名中的版本号以打包时读取的工程版本为准；FavIconMaker 的安装包和 zip 不包含 .NET 8 Desktop Runtime。
-
-安装程序特性：
-
-- 按当前用户安装，默认目录 `{autopf}\ChmGenerator` / `{autopf}\HtmlBase64Embedder` / `{autopf}\FavIconMaker`；
-- 开始菜单程序组为 `Html2Base64`；
-- 可选桌面快捷方式，默认不勾选；
-- 安装完成后可选启动程序；
-- 使用 LZMA2 压缩。
-
-## 5. GitHub Actions
-
-工作流位于 `.github/workflows/windows-build-release.yml`：
-
-- 在 `windows-latest` 上安装 .NET 8 SDK、MSBuild、Inno Setup 6，并校验 `ChmGenerator\htmlhelp.exe`；
-- 执行 `scripts\Package.bat --no-pause`，构建解决方案并打包三个工具的安装包和 zip；
-- 上传 `publish/*` 作为构建产物；
-- 在发布 Release、推送 `v*` / `V*` 标签，或手动指定已有 tag 时，把安装包和 zip 上传到对应 Release。
-
----
-
-# 7、工程结构
-
-```text
-HtmlBase64Embedder.sln
-ChmGenerator\
-  App.xaml / App.xaml.cs
-  MainWindow.xaml              CHM 生成器主界面
-  MainWindow.xaml.cs
-  FolderPickerWindow.xaml      自绘目录选择窗口
-  FolderPickerWindow.xaml.cs
-  Models\
-    ChmBuildTask.cs            任务与结果模型
-    ChmGeneratorService.cs     目录扫描、TOC/Index 生成、hhc 调用
-    HtmlHeadingExtractor.cs    标题锚点提取
-  Properties\AssemblyInfo.cs
-  htmlhelp.exe                 HTML Help Workshop 安装程序
-HtmlBase64Embedder\
-  App.xaml / App.xaml.cs
-  MainWindow.xaml
-  MainWindow.xaml.cs
-  ProjectConverter.cs          转换核心
-  Properties\AssemblyInfo.cs
-FavIconMaker\
-  App.xaml / App.xaml.cs
-  MainWindow.xaml              多尺寸图标工具主界面
-  MainWindow.xaml.cs
-  ColorPickerControl.xaml      下拉式颜色选择器
-  ColorPickerControl.xaml.cs
-  Models\IconConfig.cs         图标配置、渲染与 ICO 读写
-  ViewModels\MainViewModel.cs  预览、导出与拆分逻辑
-  AssemblyInfo.cs
-  custom_icon.ico              程序图标
-SampleHtmlProject\             ChmGenerator 与 HtmlBase64Embedder 的示例站点
-scripts\
-  Build.bat                    编译
-  Package.bat                  打包入口
-  Package.ps1                  打包实现（调用 Inno Setup）
-  setup\
-    ChmGenerator.iss           CHM 生成器安装包脚本
-    HtmlBase64Embedder.iss     Base64 工具安装包脚本
-    FavIconMaker.iss           多尺寸 ICO 工具安装包脚本
-  runtime-notice.txt           Base64 工具运行说明
-  runtime-notice-chm.txt       CHM 生成器运行说明
-  runtime-notice-favicon.txt   多尺寸 ICO 工具运行说明
-.github\workflows\
-  windows-build-release.yml    CI 构建与发布
-publish\                       打包输出（构建生成，不提交源码）
-README.md
-LICENSE
-```
-
-主要依赖：
-
-| 工程 | 依赖 |
-| --- | --- |
-| ChmGenerator | AyuUI.Controll 1.0.2（窗口与控件主题）；工程还通过 `packages.config` 引用 Markdig、Newtonsoft.Json、System.Text.Json 等包 |
-| HtmlBase64Embedder | AyuUI.Controll 1.0.2、HtmlAgilityPack 1.11.71、Microsoft.Web.WebView2 1.0.4370.26 |
-| FavIconMaker | .NET 8 WPF、AyuUI.Controll 1.0.2 |
-
----
-
-# 8、常见问题
-
-8.1 ** 找不到 hhc.exe**
-
-安装 HTML Help Workshop，或在“编译环境”中把路径指向实际的 `hhc.exe`。状态圆点会从红色变为绿色。安装目录和 zip 中的 `htmlhelp.exe` 可以用来安装 HTML Help Workshop。
-
-8.2 **生成成功但 CHM 打开内容不全**
-
-先检查默认主题是否存在（优先 `index.html` / `index.htm`），以及 HTML 中引用的图片、样式是否都在源目录内。工具会把源目录中的文件以相对路径写入 `[FILES]`，请保持页面中的资源引用路径正确。
-
-8.2 ** CHM 中文乱码**
-
-ChmGenerator 按 UTF-8 读取 HTML。请把源页面统一保存为 UTF-8（带不带 BOM 均可）；GBK 页面建议先转换编码。
-
-8.4  **CHM 目录只有 3 级，或者顺序/标题改不了**
-
-这是当前实现规则：TOC 固定最多 3 级，页面按相对路径排序，标题和输出路径由程序自动推断且在界面中不可编辑。需要调整时，请修改源目录名、页面 H1 或文件位置后重新添加任务。
-
-8.5 **关闭程序后任务列表没了**
-
-任务只保存在当前运行内存中，不会写入配置文件。重新打开程序后需要重新添加源目录任务。
-
-8.6 **生成 CHM 时提示覆盖失败或文件被占用**
-
-输出 CHM 已存在时会被覆盖；如果它正在帮助查看器中打开，请先关闭查看器，或关闭占用输出目录的程序后重试。
-
-8.7 **Base64 工具提示“输出目录不能与源目录相同，也不能位于源目录内部”**
-
-请选择一个与源目录完全分开的输出目录。转换会先把源目录完整复制到输出目录，两个目录重叠会导致文件被重复处理。
-
-8.8 **右侧网页预览空白，或提示无法初始化 WebView2**
-
-安装 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 后重启程序。Windows 11 和较新的 Windows 10 通常已经安装。没有 WebView2 时转换仍然可以完成，只是预览不可用。
-
-8.9 **为什么还有图片/字体以文件形式保留**
-
-常见原因：地址带 `#fragment`、资源是普通超链接、资源是音视频、地址是远程 URL、文件位于项目目录之外、路径在运行时拼接、或者文件根本不存在。日志中的“跟踪文件引用”“未解析”“未被引用”可以看到具体原因。
-
-8.10 **为什么输出 HTML 变得很大**
-
-图片和字体会完整转成 Base64，数据体积约为原文件的 4/3，并且同一个文件被多处引用时会为每个引用各写一份 Data URI。大图较多的项目输出体积会明显增加，这是 Base64 方案的固有代价。
-
-8.11 **勾选了删除选项，为什么还有图片/字体文件**
-
-删除选项只删除“至少被嵌入过一次，并且没有剩余文件路径指向它”的输出副本。普通超链接、带 `#fragment` 的引用、没有被任何地方引用的孤立文件都会保留。它也不会删除 CSS、JS、HTML 和音视频文件。
-
-8.12 **命令行转换后没有看到输出**
-
-查看输出目录中的 `_convert-log.txt`。退出码 `0` 表示完成，`2` 表示有文件级失败，`1` 表示抛出异常。程序是 GUI 程序，不会在命令行打印日志。
-
-8.13 **FavIconMaker 启动失败，或提示缺少 .NET**
-
-安装 .NET 8 Desktop Runtime。从源码构建还需要 .NET 8 SDK。如果手动拷贝程序，请保留 `FavIconMaker.dll`、`FavIconMaker.runtimeconfig.json`、`FavIconMaker.deps.json` 和 `AyuUI.Controll.dll` 等同目录文件。
-
-8.14 **FavIconMaker 安装包是否自带 .NET 8**
-
-不自带。安装包和 zip 只包含程序文件，运行前需要安装 .NET 8 Desktop Runtime；从源码构建还需要 .NET 8 SDK。
-
-8.15 **颜色旁边的 Hex 不能直接输入**
-
-当前颜色控件是下拉调色板，只能在饱和度/明度区域拖动、调整色相条或点击预设色；控件上的颜色值仅用于展示，也不提供 Alpha 透明度调节。
-
-8.16 **自定义尺寸或 256×256 没有出现在预览里**
-
-预览固定只渲染 128、48、32、16 四种尺寸，与目标输出尺寸无关。64、96、24、256 等尺寸会在导出后写入 ICO，请用图标查看器确认。
-
-8.17 **图片图标边缘被裁掉了**
-
-图片模式按“铺满”方式缩放并居中裁剪，非正方形图片会丢失超出部分。需要完整保留图片时，先在外部把图片补成正方形再导入。
-
-8.17 **FavIconMaker 能按尺寸导出多个独立 ICO 吗**
-
-当前界面只导出“一个包含多尺寸帧的 ICO”。ICO 拆分功能导出的是逐个尺寸的 PNG，不会生成多个单尺寸 ICO。
-
-8.18 **拆分导出的 PNG 会重名吗**
-
-文件名固定为 `icon_宽x高.png`；如果原 ICO 中有多个相同尺寸的帧，后写入的文件会覆盖先写入的同名文件。
-
-8.19 **FavIconMaker 的字体和描边颜色能改吗**
-
-文字颜色可以改；字体固定为微软雅黑粗体，外描边固定为白色，界面不提供修改入口。
-
-8.20 **界面或按钮显示异常**
-
-确认 `App.xaml` 已合并 `pack://application:,,,/AyuUI.Controll;component/Themes/GenericTheme.xaml`，并且 exe 同目录存在 `AyuUI.Controll.dll`。不要只复制 exe；免安装包需要保留完整目录内容。
-
-8.21 **打包脚本报文件占用**
-
-关闭正在运行的 `ChmGenerator.exe` / `HtmlBase64Embedder.exe` / `FavIconMaker.exe`，以及打开着 `publish` 或 `bin\Release` 中文件的程序后重试。
-
-8.22 **打包提示找不到 ISCC.exe**
-
-安装 Inno Setup 6（默认路径 `C:\Program Files (x86)\Inno Setup 6`），或确认注册表中的安装位置可被脚本读取。
-
-8.23 **打包提示找不到 htmlhelp.exe**
-
-确认 `ChmGenerator\htmlhelp.exe` 存在（仓库中已跟踪该文件）；也可以设置 `HTMLHELP_EXE` 环境变量指向其他位置，或在 `scripts\htmlhelp.exe` 放置该文件。
-
-8.24 **编译脚本提示拒绝旧 MSBuild**
-
-安装 Visual Studio 或 Build Tools 的“.NET 桌面开发”工作负载，不要使用 `C:\Windows\Microsoft.NET\Framework` 下的旧 MSBuild。
-
----
-
-# 9、许可证
-
-本项目使用 MIT License，详见 [LICENSE](LICENSE)。
+### 3.3 注意事项
+
+1. **安全**：生产环境务必修改所有默认密码，不要将`.env`文件提交到代码仓库，数据库、消息队列等管理端口不要对外暴露，仅内网可访问
+2. **资源分配**：
+   - GitLab至少4G内存，ElasticSearch至少2G内存
+   - Kafka/RocketMQ生产环境建议集群部署，单节点仅适合测试
+   - 所有服务总内存不超过宿主机内存的80%
+3. **备份**：所有持久化数据目录需定期备份，数据库建议定期dump，重要数据做异地备份
+4. **防火墙**：仅开放80、443、22等必要端口，内部服务端口禁止对外暴露
+5. **SELinux**：若宿主机开启SELinux，需给服务目录授权：`chcon -Rt svirt_sandbox_file_t ./services/`
+
+| 服务                    | 注意点                                                       |
+| :---------------------- | :----------------------------------------------------------- |
+| **GitLab**              | 需 ≥4核8GB 内存；`external_url` 不能用 localhost；首次启动 2-5 分钟 |
+| **禅道**                | 容器数据全部在 `/data`，挂载即可；推荐使用外部 MySQL 而非内置数据库 |
+| **Nginx Proxy Manager** | 默认密码 `changeme`，登录后立即修改；代理其他容器时需加入同一 Docker 网络 |
+| **Kafka**               | KRaft 模式下 `CLUSTER_ID` 需唯一；`KAFKA_ADVERTISED_LISTENERS` 的外部地址填服务器实际 IP |
+| **RocketMQ**            | `broker.conf` 中 `brokerIP1` 需设为服务器实际 IP；NameServer 必须先于 Broker 启动 |
+| **ElasticSearch**       | 宿主机需 `sysctl -w vm.max_map_count=262144`；内存建议 ≥2GB；生产环境需启用 TLS |
+| **RabbitMQ**            | 默认 guest 用户只能本机访问；务必通过 `RABBITMQ_DEFAULT_USER` 创建外部用户 |
+| **Lsky Pro**            | MySQL 5.7 兼容性最好；安装后需执行 `php artisan key:generate` 生成应用密钥 |
+| **Chevereto**           | 上传大小限制通过环境变量控制；首次访问需完成 Web 安装向导    |
+| **Samba + FileBrowser** | 两者共享同一宿主机目录实现文件互通；FileBrowser 首次登录后立即改密码 |
+| **端口冲突**            | NPM 占用 80/443，如果宿主机已有 Nginx 占用，需先停止或调整端口映射 |
+| **内存预估**            | GitLab ~4GB、ES ~2GB、Kafka ~1GB、其余各服务 ~512MB，请根据服务器配置合理分配 |

@@ -1,7 +1,335 @@
-// .vuepress/styles/index.scss
-:root {
-  --navbar-height: 4.5rem;   // 自定义导航栏高度
-  // 注意：默认主题2.x可能未直接暴露--sidebar-width变量，
-  // 若需调整侧边栏，可尝试添加自定义样式：
-  .sidebar { width: 22rem !important; }
+// docs/.vuepress/styles/index.scss
+// =========================================================
+// VuePress 2.0 默认主题自定义样式
+// 修复 Shiki 浅色模式深字配深底问题 + 统一深色代码块 + 引用块 + 表格
+// =========================================================
+
+/* =========================================================
+   0. 强制覆盖主题 CSS 变量
+   ========================================================= */
+:root,
+html,
+html.dark,
+html[data-theme="light"],
+html[data-theme="dark"] {
+  --vp-code-block-bg: #1e222a !important;
+  --vp-code-block-color: #e6edf3 !important;
+  --vp-code-line-highlight-color: rgba(255, 255, 255, 0.07);
+  --vp-code-line-number-color: #8b949e;
+  --vp-code-header-bg: #14171c;
+  --vp-code-header-color: #ffffff;
+
+  --code-c-bg: #1e222a !important;
+  --code-c-text: #e6edf3 !important;
+  --code-bg-color: #1e222a !important;
+  --code-color: #e6edf3 !important;
+
+  /* 兜底覆盖 Prism 浅色变量（若部分块走 Prism） */
+  --code-c-comment: #7f848e;
+  --code-c-keyword: #c678dd;
+  --code-c-boolean: #c678dd;
+  --code-c-number: #d19a66;
+  --code-c-string: #98c379;
+  --code-c-char: #98c379;
+  --code-c-function: #61afef;
+  --code-c-tag: #61afef;
+  --code-c-attr-name: #c678dd;
+  --code-c-attr-value: #98c379;
+  --code-c-class-name: #e5c07b;
+  --code-c-builtin: #c678dd;
+  --code-c-operator: #abb2bf;
+  --code-c-punctuation: #abb2bf;
+}
+
+/* =========================================================
+   1. 引用块（Blockquote）：浅灰底 + 绿色左边框 + 行内代码
+   ========================================================= */
+blockquote {
+  margin: 1rem 0 !important;
+  padding: 12px 16px !important;
+  background-color: #f3f4f6 !important;
+  border-left: 6px solid #10b981 !important;
+  border-radius: 2px !important;
+  color: #1f2937 !important;
+  font-size: 15px;
+  line-height: 1.75;
+
+  p {
+    margin: 0 !important;
+    color: #1f2937 !important;
+  }
+
+  :not(pre) > code,
+  code {
+    background-color: #e5e7eb !important;
+    color: #374151 !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+    font-size: 0.88em !important;
+    font-family: Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace !important;
+  }
+}
+
+/* =========================================================
+   2. 正文普通行内代码
+   ========================================================= */
+:not(pre) > code {
+  background-color: #f3f4f6 !important;
+  color: #374151 !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  font-size: 0.88em !important;
+  font-family: Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace !important;
+}
+
+/* =========================================================
+   3. 代码块容器（深色底 / 圆角 / 顶栏 / 行号 / 滚动条）
+   ========================================================= */
+div[class*="language-"],
+div.vp-code,
+div.vp-code-block,
+div.shiki {
+  background-color: #1e222a !important;
+  color: #e6edf3 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  margin: 1.2rem 0 !important;
+  border: 1px solid #2b303b !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  position: relative;
+
+  /* 代码主体 */
+  pre {
+    background-color: #1e222a !important;
+    color: #e6edf3 !important;
+    margin: 0 !important;
+    padding: 16px 20px !important;
+    font-size: 14px !important;
+    line-height: 1.68 !important;
+    font-family: Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace !important;
+    scrollbar-color: #3b4252 #16191f;
+  }
+
+  code {
+    background-color: transparent !important;
+    color: #e6edf3 !important;
+    padding: 0 !important;
+    font-family: Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace !important;
+  }
+
+  /* 关键修复：强制 Shiki 内联 span 使用深色主题颜色 --shiki-dark */
+  pre code span[style],
+  pre code .line span,
+  .shiki span {
+    color: var(--shiki-dark, #e6edf3) !important;
+    background-color: transparent !important;
+  }
+
+  /* 顶部语言/标题栏 */
+  .vp-code-block-title-bar,
+  .vp-code-header,
+  .code-block-header,
+  .language-header,
+  .code-block-title {
+    background-color: #14171c !important;
+    border-bottom: 1px solid #262b33 !important;
+    color: #ffffff !important;
+    padding: 10px 18px !important;
+  }
+
+  .vp-code-block-title-text,
+  .lang,
+  .vp-code-lang,
+  .language-text {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 14px !important;
+    opacity: 1 !important;
+  }
+
+  /* 行号栏 */
+  .line-numbers-wrapper,
+  .line-numbers,
+  .vp-code-line-numbers {
+    background-color: #16191f !important;
+    color: #8b949e !important;
+    border-right: 1px solid #2b303b !important;
+    padding-top: 16px !important;
+    font-size: 14px !important;
+    line-height: 1.68 !important;
+    user-select: none;
+  }
+
+  &.line-numbers-mode {
+    pre {
+      padding-left: 10px !important;
+    }
+  }
+
+  /* 行高亮 */
+  .highlight-lines .highlighted,
+  .vp-code-line-highlighted {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+  }
+
+  /* 复制 / 全屏按钮 */
+  .vp-code-copy,
+  .copy-code-button,
+  .vp-code-actions button,
+  .vp-code-block-copy,
+  button.copy {
+    background-color: transparent !important;
+    color: #e6edf3 !important;
+    border: none !important;
+    opacity: 0.85 !important;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.1) !important;
+      color: #ffffff !important;
+      opacity: 1 !important;
+    }
+  }
+
+  /* 深色滚动条 */
+  pre::-webkit-scrollbar,
+  .vp-code-scroll::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+
+  pre::-webkit-scrollbar-track,
+  .vp-code-scroll::-webkit-scrollbar-track {
+    background: #16191f;
+  }
+
+  pre::-webkit-scrollbar-thumb,
+  .vp-code-scroll::-webkit-scrollbar-thumb {
+    background: #3b4252;
+    border-radius: 4px;
+  }
+
+  pre::-webkit-scrollbar-thumb:hover,
+  .vp-code-scroll::-webkit-scrollbar-thumb:hover {
+    background: #4c566a;
+  }
+}
+
+/* =========================================================
+   4. Prism 兜底配色（若某些代码块使用 .token）
+   ========================================================= */
+div[class*="language-"],
+div.vp-code,
+div.vp-code-block {
+  .token,
+  .token.plain,
+  .token.plain-text,
+  .token.variable,
+  .token.parameter,
+  .token.property {
+    color: #e6edf3 !important;
+    background: transparent !important;
+  }
+
+  .token.comment,
+  .token.prolog,
+  .token.doctype,
+  .token.cdata {
+    color: #7f848e !important;
+    font-style: normal !important;
+  }
+
+  .token.keyword,
+  .token.builtin,
+  .token.important,
+  .token.atrule,
+  .token.boolean {
+    color: #c678dd !important;
+  }
+
+  .token.class-name,
+  .token.type,
+  .token.struct-name,
+  .token.generic-class-name,
+  .token.namespace,
+  .token.selector {
+    color: #e5c07b !important;
+  }
+
+  .token.function,
+  .token.function-variable,
+  .token.method,
+  .token.decorator,
+  .token.annotation {
+    color: #61afef !important;
+  }
+
+  .token.number,
+  .token.constant,
+  .token.symbol {
+    color: #d19a66 !important;
+  }
+
+  .token.string,
+  .token.char,
+  .token.regex,
+  .token.attr-value,
+  .token.inserted {
+    color: #98c379 !important;
+  }
+
+  .token.operator,
+  .token.entity,
+  .token.url,
+  .token.punctuation,
+  .token.attr-equals {
+    color: #abb2bf !important;
+    background: transparent !important;
+  }
+
+  .token.tag {
+    color: #61afef !important;
+  }
+
+  .token.attr-name,
+  .token.key {
+    color: #c678dd !important;
+  }
+}
+
+/* =========================================================
+   5. 表格样式：深蓝表头白字 + 浅蓝灰行内代码胶囊
+   ========================================================= */
+table {
+  border-collapse: collapse !important;
+  width: 100%;
+  margin: 1.2rem 0;
+  font-size: 14px;
+
+  th {
+    background-color: #124878 !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    padding: 10px 14px !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    text-align: left;
+  }
+
+  td {
+    padding: 10px 14px !important;
+    border: 1px solid #e5e7eb !important;
+    color: #1f2937;
+  }
+
+  tr:nth-child(2n) {
+    background-color: #fafafa;
+  }
+
+  :not(pre) > code {
+    background-color: #eaf1f8 !important;
+    color: #234b73 !important;
+    border: 1px solid #d0dfee !important;
+    padding: 2px 7px !important;
+    border-radius: 6px !important;
+    font-size: 0.9em !important;
+  }
 }
