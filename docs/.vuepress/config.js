@@ -67,14 +67,12 @@ export default defineUserConfig({
             { text: '微信', link: '/WPF/Weixin' },
             { text: '微信即时通讯工具', link: '/AI/' },
             { text: 'AyuUI demo', link: '/AI/two' },
-            { text: 'Java 全栈知识体系', link: 'https://www.pdai.tech/' },
-            { text: 'mysql服务管理器', link: 'http://www.yiyangyu.top:8089' },
-            { text: 'Gitea代码托管服务', link: 'http://www.yiyangyu.top:3000' },
-            { text: '文件f分享服务', link: 'http://www.yiyangyu.top:40157' },
-            { text: 'FileBrower文件服务', link: 'http://www.yiyangyu.top:40071' },
-            { text: 'Linux运维面板', link: 'http://www.yiyangyu.top:22513/index' },
-            { text: 'RabbitMQ服务', link: 'http://www.yiyangyu.top:15672' },
-            { text: 'jenkins服务', link: 'http://www.yiyangyu.top:8080' },
+            { text: '云笔记', link: 'http://117.72.44.246:8088/' },
+            { text: '地盘', link: 'http://117.72.44.246:8086/' },
+            { text: 'WPFDevelopers', link: 'https://gitee.com/WPFDevelopersOrg/WPFDevelopers.git' },
+            { text: 'Linux运维', link: 'http://117.72.44.246/yiyangyu' },
+            { text: 'Github中文', link: 'https://gitcn.org/collections' },
+            { text: 'handycontrol', link: 'https://handyorg.github.io/handycontrol/' },
             { text: 'ES搜索引擎', link: 'http://www.yiyangyu.top:9200' },
             { text: 'MQTT消息中间件', link: 'https://docs.emqx.com/zh/emqx/latest/deploy/install-open-source.html' },
             { text: 'EF6框架', link: 'https://www.easy-es.cn/' },
@@ -182,8 +180,8 @@ export default defineUserConfig({
       ],
 	  '/Docker/': [
         '',     /* /foo/ */
-        'one',  /* /foo/one.html */
-        'two'   /* /foo/two.html */
+        'docker_centos',  /* /foo/one.html */
+        'docker_ubunto'   /* /foo/two.html */
       ],
       '/WPF/': [
         '',      /* /bar/ */
