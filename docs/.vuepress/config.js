@@ -48,9 +48,16 @@ export default defineUserConfig({
         {
             text: 'Docker云服务',
             items: [
-              { text: 'docker服务', link: '/Docker/' },
-              { text: 'EXE文档', link: '/AI/one' },
-              { text: 'Version文档', link: '/AI/two' }
+              { text: 'CentOS 8服务', link: '/Docker/docker_centos' },
+              { text: 'ubuntu LTS服务', link: '/Docker/docker_ubunto' },
+              { text: 'Docker服务', link: '/Docker/' },
+			  { text: '京东云', link: 'https://www.jdcloud.com/' },
+              { text: '亿佳云', link: 'https://www.ejiay.cn' },
+              { text: '云悠', link: 'https://yunyoo.cc/' },
+			  { text: '亿速云', link: 'https://www.yisu.com/' },
+              { text: '宝贝云', link: 'https://v3ssy.xyz/' },
+			  { text: '悍铭', link: 'https://www.hanming.com' },
+              { text: '恒创科技', link: 'https://www.henghost.com/' },
             ]
         },
         {text: 'Dotnet软件开发', 
@@ -58,8 +65,8 @@ export default defineUserConfig({
 		    { text: '雷达', link: '/WPF/' },
             { text: '视频剪辑', link: '/WPF/VIdeo' },
             { text: '微信', link: '/WPF/Weixin' },
-            { text: '上位机开发', link: '/plc/' },
-            { text: 'donet文章', link: '/donet/' },
+            { text: '微信即时通讯工具', link: '/AI/' },
+            { text: 'AyuUI demo', link: '/AI/two' },
             { text: 'Java 全栈知识体系', link: 'https://www.pdai.tech/' },
             { text: 'mysql服务管理器', link: 'http://www.yiyangyu.top:8089' },
             { text: 'Gitea代码托管服务', link: 'http://www.yiyangyu.top:3000' },
@@ -169,6 +176,11 @@ export default defineUserConfig({
         'four'   /* /foo/two.html */
       ],
       '/AI/': [
+        '',     /* /foo/ */
+        'docker_centos',  /* /foo/one.html */
+        'docker_ubunto'   /* /foo/two.html */
+      ],
+	  '/Docker/': [
         '',     /* /foo/ */
         'one',  /* /foo/one.html */
         'two'   /* /foo/two.html */
