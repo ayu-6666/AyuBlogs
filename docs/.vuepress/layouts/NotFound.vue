@@ -22,9 +22,9 @@ const goBack = () => {
   <div class="nf-wrapper">
     <div class="nf-card">
       <div class="nf-code">404</div>
-      <h1 class="nf-title">页面走丢了</h1>
+      <h1 class="nf-title">页面走丢了！</h1>
       <p class="nf-desc">
-        如果你迷失了方向，那就相信伟大的主神，请求我们伟大神明给我们指引新的方向！
+        如果你迷失了方向，那就相信伟大的主神，请求我们伟大的神明给我们指引新的方向！
       </p>
 
       <div class="nf-actions">
