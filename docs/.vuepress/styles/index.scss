@@ -7,6 +7,47 @@
 /* =========================================================
    0. 强制覆盖主题 CSS 变量
    ========================================================= */
+:root {
+  // 1. 左侧边栏宽度（默认主题常见为 20rem 左右，按需调大/调小）
+  --vp-sidebar-width: 18rem;
+
+  // 2. 文档正文最大宽度（默认主题正文容器通常有限制，调大可减少红框两侧留白）
+  --content-width: 68rem;
+}
+
+// 左侧边栏
+.vp-sidebar {
+  width: var(--vp-sidebar-width);
+}
+
+// 中间主区域与正文容器（兼容不同小版本的类名差异）
+.vp-page {
+  padding-left: var(--vp-sidebar-width);
+}
+
+.vp-page .theme-default-content:not(.custom),
+.vp-page .vp-doc-content {
+  max-width: var(--content-width);
+  margin: 0 auto;
+}
+
+// 右侧「本页目录 / TOC」（若你的主题版本包含 aside/toc 容器）
+.vp-toc,
+.vp-aside {
+  width: 16rem; // 按需调整右侧目录宽度
+  flex: 0 0 16rem;
+}
+
+// 桌面端三栏联动微调（防止右侧目录挤占正文或重叠）
+@media (min-width: 1080px) {
+  .vp-page-meta,
+  .vp-page-nav {
+    max-width: var(--content-width);
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
 :root,
 html,
 html.dark,
@@ -39,6 +80,26 @@ html[data-theme="dark"] {
   --code-c-builtin: #c678dd;
   --code-c-operator: #abb2bf;
   --code-c-punctuation: #abb2bf;
+}
+/* 1. 加宽右侧目录容器 */
+.table-of-contents {
+  width: 300px !important; /* 可根据需要调整，如 320px */
+  max-width: 300px !important;
+}
+
+/* 2. 取消长标题的省略号截断，允许自然换行 */
+.table-of-contents li,
+.table-of-contents a {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: initial !important;
+  word-break: break-word;
+  line-height: 1.5;
+}
+
+/* 3. 调整列表项间距，换行后更美观 */
+.table-of-contents li {
+  margin: 4px 0;
 }
 
 /* =========================================================

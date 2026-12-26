@@ -31,6 +31,7 @@ export default defineUserConfig({
         ariaLabel: 'AyuBlogs GitHub 仓库',
       },
     ],
+	outline: [1, 3],
     editLink: false,
     lastUpdated: true,
     contributors: true,
@@ -48,9 +49,11 @@ export default defineUserConfig({
         {
             text: 'Docker云服务',
             items: [
+			  { text: 'Linux常用命令', link: '/Docker/' },
               { text: 'CentOS 8服务', link: '/Docker/docker_centos' },
-              { text: 'ubuntu LTS服务', link: '/Docker/docker_ubunto' },
-              { text: 'Docker服务', link: '/Docker/' },
+              { text: 'Ubuntu 服务', link: '/Docker/docker_ubuntu' },
+              { text: 'VPN服务搭建', link: '/Docker/docker_debian' },
+			  { text: '常用docker服务', link: '/Docker/docker_servers' },
 			  { text: '京东云', link: 'https://www.jdcloud.com/' },
               { text: '亿佳云', link: 'https://www.ejiay.cn' },
               { text: '云悠', link: 'https://yunyoo.cc/' },
@@ -60,7 +63,8 @@ export default defineUserConfig({
               { text: '恒创科技', link: 'https://www.henghost.com/' },
             ]
         },
-        {text: 'Dotnet软件开发', 
+        {
+          text: 'Dotnet软件开发', 
           items: [
 		    { text: '雷达', link: '/WPF/' },
             { text: '视频剪辑', link: '/WPF/VIdeo' },
@@ -101,18 +105,14 @@ export default defineUserConfig({
         {
           text: '机器视觉开发',
           items: [
+		    { text: '工业相机二次开发', link: '/IVision/' },
+		    { text: 'Qt 快速入门系列教程', link: 'http://shouce.jb51.net/qt-beginning/' },
+            { text: 'QTCN', link: 'http://www.qtcn.org/bbs/i.php' },
+            { text: 'Qt教程，Qt5编程入门教程', link: 'http://c.biancheng.net/view/3851.html' },
+            { text: 'Qt开源社区', link: 'https://www.qter.org/' },
             { text: 'OpenCV官网', link: 'https://www.opencv.org.cn/' },
             { text: 'OpenCV 中文文档', link: 'https://www.bookstack.cn/read/opencv-doc-zh-4.0/README.md' },
             { text: '51HALCON', link: 'https://www.51halcon.com/' }
-          ]
-        },
-        {
-          text: 'Cplus开发',
-          items: [
-            { text: 'Qt 快速入门系列教程', link: 'http://shouce.jb51.net/qt-beginning/' },
-            { text: 'QTCN', link: 'http://www.qtcn.org/bbs/i.php' },
-            { text: 'Qt教程，Qt5编程入门教程', link: 'http://c.biancheng.net/view/3851.html' },
-            { text: 'Qt开源社区', link: 'https://www.qter.org/' }
           ]
         },
         {
@@ -175,20 +175,27 @@ export default defineUserConfig({
       ],
       '/AI/': [
         '',     /* /foo/ */
-        'docker_centos',  /* /foo/one.html */
-        'docker_ubunto'   /* /foo/two.html */
+        '/Docker/',  /* /foo/one.html */
+        '/AyuUI/'   /* /foo/two.html */
       ],
 	  '/Docker/': [
-        '',     /* /foo/ */
-        'docker_centos',  /* /foo/one.html */
-        'docker_ubunto'   /* /foo/two.html */
+        '', 
+        'docker_centos',
+        'docker_ubuntu',
+		'docker_debian',
+        'docker_servers'
       ],
       '/WPF/': [
         '',      /* /bar/ */
         'VIdeo', /* /bar/three.html */
-        'Weixin'   /* /bar/four.html */
+        'Weixin',   /* /bar/four.html */
+		'/AI/' 
       ],
-
+      '/IVision/': [
+        '',      /* /bar/ */
+        '/Docker/', /* /bar/three.html */
+        '/AyuUI/'   /* /bar/four.html */
+      ],
       // fallback
       '/': [
         '',        /* / */
