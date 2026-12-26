@@ -11,8 +11,11 @@ actions:
     text: 快速上手
     link: /guide/
   - theme: alt
-    text: 项目简介
-    link: /guide/
+    text: 资源下载
+    link: /ftp/
+  - theme: alt
+    text: 图片资源
+    link: /images/
 features:
   - title: AyuUI框架
     details: 整理开发实践、工具使用与问题排查经验。
