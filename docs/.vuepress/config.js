@@ -1,5 +1,6 @@
 import { viteBundler } from '@vuepress/bundler-vite'
 import { defaultTheme } from '@vuepress/theme-default'
+import { fileListPlugin } from 'vuepress-plugin-filelist'
 import { defineUserConfig } from 'vuepress'
 
 const base = process.env.DOCS_BASE || '/AyuBlogs/'
@@ -23,6 +24,9 @@ export default defineUserConfig({
       },
     },
   }),
+  plugins: [
+    fileListPlugin(), // 注册文件列表插件
+  ],
   theme: defaultTheme({
     socialLinks: [
       {
