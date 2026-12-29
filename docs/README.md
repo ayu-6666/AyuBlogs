@@ -4,15 +4,27 @@ title: 首页
 heroText: 阿羽云笔记
 tagline: 一个轻量级的博客云笔记
 image:
-  src: /logo.png
+  src: favicon.ico
   alt: 阿羽UI Logo
 actions:
   - theme: brand
     text: 快速上手
     link: /guide/
   - theme: alt
-    text: 文件列表管理
-    link: /ftp
+    text: 进入文件服务器
+    link: /UploadServer
+  - theme: alt
+    text: VPN服务
+    link: /vpn/
+  - theme: alt
+    text: Docker容器面板
+    link: /panel/
+  - theme: alt
+    text: 博客云
+    link: /blogs/
+  - theme: alt
+    text: AyuUI框架官网
+    link: /ayuui/
 features:
   - title: AyuUI框架
     details: 整理开发实践、工具使用与问题排查经验。

@@ -2,6 +2,8 @@ import { viteBundler } from '@vuepress/bundler-vite'
 import { defaultTheme } from '@vuepress/theme-default'
 import { fileListPlugin } from 'vuepress-plugin-filelist'
 import { defineUserConfig } from 'vuepress'
+import fs from 'node:fs'
+import path from 'node:path'
 
 const base = process.env.DOCS_BASE || '/AyuBlogs/'
 
@@ -17,6 +19,29 @@ export default defineUserConfig({
     // 这些包的 client 入口会以裸导入方式引用 vuepress/client（内部使用 @internal/* 虚拟模块），
     // 若在 SSR 构建中被外部化，Node 运行时无法解析 @internal/routes，导致渲染阶段报错。
     viteOptions: {
+	  server: {
+        proxy: {
+          '/AyuBlogs/ftp/': {
+            target: 'http://www.yiyangyu.top',
+            changeOrigin: true,
+          },
+          '/AyuBlogs/images/': {
+            target: 'http://www.yiyangyu.top',
+            changeOrigin: true,
+          },
+        },
+      },
+	      // ===== 按截图方式通过 import.meta.env 注入登录配置 =====
+      define: {
+        'import.meta.env.VITE_AUTH_CONFIG': JSON.stringify({
+          username: 'admin',
+          password: 'ty123456',
+          tokenTTL: 24 * 60 * 60 * 1000, // 1 天
+          tokenKey: 'ayu_ftp_token',
+          loginPath: '/login',
+          ftpPath: '/UploadServer',
+        }),
+      },
       ssr: {
         noExternal: [
           '@vuepress/theme-helper',
@@ -206,5 +231,27 @@ export default defineUserConfig({
         '/guide/'
       ]
     }
-  })
+  }),
+  // 加在这里：与 base / plugins / theme 同级
+  async onGenerated(app) {
+    const destDir = app.dir.dest()
+    const notFoundPath = path.join(destDir, '404.html')
+    if (!fs.existsSync(notFoundPath)) return
+
+    const baseHtml = fs.readFileSync(notFoundPath, 'utf8')
+    const targets = [
+      { file: '404.html', code: 404 },
+      { file: '40x.html', code: 401 },
+      { file: '50x.html', code: 502 },
+      { file: '30x.html', code: 302 }
+    ]
+
+    for (const { file, code } of targets) {
+      const injected = baseHtml.replace(
+        '</head>',
+        `<script>window.__DEFAULT_ERROR_CODE__ = ${code};</script></head>`
+      )
+      fs.writeFileSync(path.join(destDir, file), injected, 'utf8')
+    }
+  }
 })

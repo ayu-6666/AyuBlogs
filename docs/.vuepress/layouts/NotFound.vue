@@ -1,30 +1,70 @@
 <script setup>
-import { useRouter } from 'vuepress/client'
+import { reactive, watch } from 'vue'
+import { useRouter, useRoute } from 'vuepress/client'
+import { getHttpErrorInfo } from './httpErrors.js'
+
+const props = defineProps({
+  code: { type: Number, default: undefined },
+  title: { type: String, default: '' },
+  desc: { type: String, default: '' },
+})
 
 const router = useRouter()
+const route = useRoute()
+
+const errorState = reactive(getHttpErrorInfo(404))
+
+const resolveCode = () => {
+  if (props.code !== undefined) return props.code
+  if (route.query?.code !== undefined) return route.query.code
+  return 404
+}
+
+const updateError = (code, overrides = {}) => {
+  const next = getHttpErrorInfo(code, overrides)
+  Object.assign(errorState, next)
+}
+
+watch(
+  [() => props.code, () => props.title, () => props.desc, () => route.query?.code],
+  () => {
+    const code = resolveCode()
+    // 404 且未传自定义文案时，保留你原本的个性化提示
+    const isDefault404 = Number(code) === 404 && !props.title && !props.desc
+    updateError(code, {
+      title: isDefault404 ? '页面走丢了！' : props.title,
+      desc: isDefault404
+        ? '如果你迷失了方向，那就相信伟大的主神，请求我们伟大的神明给我们指引新的方向！'
+        : props.desc,
+    })
+  },
+  { immediate: true }
+)
 
 // 返回首页
 const goHome = () => {
   router.push('/')
 }
 
-// 返回上一页；没有历史记录时兜底回首页
+// 返回上一页；没有历史记录时兜底回首页（加 typeof window 兼容 SSR 预渲染）
 const goBack = () => {
-  if (window.history.length > 1) {
+  if (typeof window !== 'undefined' && window.history.length > 1) {
     router.back()
   } else {
     router.push('/')
   }
 }
+
+defineExpose({ updateError, errorState })
 </script>
 
 <template>
   <div class="nf-wrapper">
     <div class="nf-card">
-      <div class="nf-code">404</div>
-      <h1 class="nf-title">页面走丢了！</h1>
+	  <div class="nf-code">{{ errorState.code }}</div>
+      <h1 class="nf-title">{{ errorState.title }}</h1>
       <p class="nf-desc">
-        如果你迷失了方向，那就相信伟大的主神，请求我们伟大的神明给我们指引新的方向！
+        {{ errorState.desc }}
       </p>
 
       <div class="nf-actions">
