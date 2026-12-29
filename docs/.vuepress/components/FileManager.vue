@@ -12,8 +12,8 @@ const props = defineProps({
 // 当前分类：images 上传图片；ftp 上传文档/软件等二进制文件
 const activeTab = ref('images')
 const tabs = [
-  { key: 'images', label: '图片资源 (/images/)', accept: 'image/*' },
-  { key: 'ftp', label: '文档与软件 (/ftp/)', accept: '' }
+  { key: 'images', label: '图片资源 (images)', accept: 'image/*' },
+  { key: 'ftp', label: '文档与软件 (File)', accept: '' }
 ]
 
 const currentTab = computed(() => tabs.find(t => t.key === activeTab.value))
@@ -225,7 +225,7 @@ onMounted(fetchList)
       @drop="onDrop"
     >
       <p class="fm-drop-title">
-        {{ activeTab === 'images' ? '上传图片到 /images/' : '上传文档 / 软件到 /ftp/' }}
+        {{ activeTab === 'images' ? '上传图片到images' : '上传文档 / 软件到 /ftp/' }}
       </p>
       <p class="fm-drop-sub">将文件拖拽到此处，或点击下方按钮选择</p>
 

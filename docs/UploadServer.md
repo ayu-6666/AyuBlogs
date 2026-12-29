@@ -1,7 +1,6 @@
 ---
 title: 文件服务器管理中心
 sidebar: false
-navbar: false
 ---
 
 # 文件服务器

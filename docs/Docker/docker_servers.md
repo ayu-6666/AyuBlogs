@@ -183,9 +183,9 @@ chmod -R 777 /opt/static /opt/images
 mkdir nginx-server & cd nginx-server
 mkdir html
 # 下载zip文件
-curl -fL https://github.com/ayu-6666/AyuBlogs/releases/download/v1.0.1/AyuBlogs-v1.0.1.zip
+curl -fL https://github.com/ayu-6666/AyuBlogs/releases/download/v1.0.2/AyuBlogs-v1.0.2.zip
 # 解压 重命名
-unzip AyuBlogs-v1.0.1.zip -d ./html
+unzip AyuBlogs-v1.0.2.zip -d ./html
 ```
 
 
@@ -201,12 +201,17 @@ services:
     image: nginx:stable-alpine
     container_name: ayublogs-nginx
     ports:
-      - "8080:80"
+      - "80:80"
+    extra_hosts:
+      - "1panel.yiyangyu.top:16.xx.160.xx"
+      - "blogs.yiyangyu.top:16.xx.160.xx"
+      - "ayuui.yiyangyu.top:16.xx.160.xx"
+      - "vpn.yiyangyu.top:16.xx.160.xx"
     volumes:
-      - ./html:/usr/share/nginx/html:ro
-      - /opt/static:/usr/share/nginx/ftp:ro
-      - /opt/images:/usr/share/nginx/images:ro
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./html:/usr/share/nginx/html:rw
+      - /opt/static:/usr/share/nginx/ftp:rw
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:rw
+      - /opt/images:/usr/share/nginx/images:rw
     restart: unless-stopped
 ```
 ---
@@ -215,22 +220,99 @@ services:
 > 在nginx-server路径下编辑文件 vi nginx/default.conf
 
 ```nginx
+# ================= 上游服务 =================
+# 这里的域名依赖 docker-compose 的 extra_hosts 解析到宿主机 192.168.2.201
+upstream up_1panel {
+    # 按 1Panel 实际端口修改，常见为 10086
+    server 1panel.yiyangyu.top:10086;
+}
+
+upstream up_blogs {
+    # 按 blogs 实际端口修改
+    server blogs.yiyangyu.top:8088;
+}
+
+upstream up_ayuui {
+    # 按 AyuUI 实际端口修改
+    server ayuui.yiyangyu.top:30003;
+}
+
+upstream up_vpn {
+    # 3x-ui / VPN 面板端口
+    server vpn.yiyangyu.top:20530;
+}
+
 server {
     listen 80;
     server_name _;
-
+    
     root /usr/share/nginx/html;
     index index.html;
+    client_max_body_size 2G;
+    # 通用代理头（写在 server 级别，下面的 location 会自动继承）
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
 
-    # 兼容 /AyuBlogs/ 前缀
+    # 1. 代理 1Panel 面板: www.yiyangyu.top/panel
+    location = /panel {
+        return 301 /panel/;
+    }
+    location ^~ /panel/ {
+        # 末尾加 / 表示去掉 /panel/ 前缀再转给后端；如果后端本身包含 /1panel/ 前缀，就改为 http://up_1panel/1panel/
+        proxy_pass http://up_1panel/yiyangyu/;
+    }
+
+    # 2. 代理 Blogs 博客: www.yiyangyu.top/blogs
+    location = /blogs {
+        return 301 /blogs/;
+    }
+    location ^~ /blogs/ {
+        # 如果后端只认根路径就留 /；如果后端需要 /blogs/ 前缀，改为 http://up_blogs/blogs/
+        proxy_pass http://up_blogs/blogs/;
+    }
+
+    # 3. 代理 AyuUI: www.yiyangyu.top/ayuui
+    location = /ayuui {
+        return 301 /ayuui/;
+    }
+    location ^~ /ayuui/ {
+        proxy_pass http://up_ayuui/AyuUI/;
+    }
+
+    # 4. 代理 VPN (3x-ui 面板): www.yiyangyu.top/vpn
+    location = /vpn {
+        # 访问 /vpn 直接跳到 3x-ui 面板入口
+        return 301 /vpn/;
+    }
+    location ^~ /vpn/ {
+        proxy_pass http://up_vpn/PfjWq7G4zxH1tWg7pe/;
+    }
     location ^~ /AyuBlogs/ {
         rewrite ^/AyuBlogs/(.*)$ /$1 break;
 
         # 静态资源找不到直接 404，不要回退 index.html
-        # 但根路径 /AyuBlogs/ 本身还是要能回 index.html
-        try_files $uri $uri/ /index.html;
+        # 但根路径 /AyuBlogs        try_files $uri $uri/ /404.html;
+        # 4xx / 5xx 统一走已生成的静态错误页（保留真实 HTTP 状态码）
+        error_page 400 401 403 405 408 413 429 /40x.html;
+        error_page 404 /404.html;
+        error_page 500 502 503 504 /50x.html;
     }
 
+    # 防止错误页触发循环；如走 rewrite 剥离前缀，这里用剥离后的路径
+    location = /40x.html {
+        internal;
+    }
+    location = /404.html {
+        internal;
+    }
+    location = /50x.html {
+        internal;
+    }
     # 单独拦 /AyuBlogs/assets/，保证 js/css 不会拿到 html
     location ^~ /AyuBlogs/assets/ {
         rewrite ^/AyuBlogs/(.*)$ /$1 break;
@@ -249,21 +331,45 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
-    location ^~ /ftp/ {
+    # 通用 CORS 与上传配置
+    location ^~ /AyuBlogs/ftp/ {
         alias /usr/share/nginx/ftp/;
         autoindex on;
-        add_header Access-Control-Allow-Origin *;
-        add_header X-Content-Type-Options nosniff;
+        autoindex_format json;
+        autoindex_exact_size off;
+    
+        # 允许 PUT 上传文件
+        dav_methods PUT;
+        create_full_put_path on;
+        dav_access user:rw group:rw all:r;
+    
+        # 跨域（本地开发或不同端口访问时需要）
+        add_header Access-Control-Allow-Origin '*';
+        add_header Access-Control-Allow-Methods 'GET, PUT, OPTIONS';
+        add_header Access-Control-Allow-Headers '*';
+        if ($request_method = OPTIONS) {
+            return 204;
+        }
     }
     
-    location ^~ /images/ {
+    location ^~ /AyuBlogs/images/ {
         alias /usr/share/nginx/images/;
         autoindex on;
-        add_header Access-Control-Allow-Origin *;
-        add_header X-Content-Type-Options nosniff;
+        autoindex_format json;
+        autoindex_exact_size off;
+    
+        dav_methods PUT;
+        create_full_put_path on;
+        dav_access user:rw group:rw all:r;
+    
+        add_header Access-Control-Allow-Origin '*';
+        add_header Access-Control-Allow-Methods 'GET, PUT, OPTIONS';
+        add_header Access-Control-Allow-Headers '*';
+        if ($request_method = OPTIONS) {
+            return 204;
+        }
     }
 }
-
 ```
 
 - 运行服务

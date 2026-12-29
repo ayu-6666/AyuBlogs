@@ -81,7 +81,8 @@ export default defineUserConfig({
 			  { text: 'Linux常用命令', link: '/Docker/' },
               { text: 'CentOS 8服务', link: '/Docker/docker_centos' },
               { text: 'Ubuntu 服务', link: '/Docker/docker_ubuntu' },
-              { text: 'VPN服务搭建', link: '/Docker/docker_debian' },
+              { text: 'VPN服务（一）', link: '/Docker/docker_debian' },
+			  { text: 'VPN服务（二）', link: '/Docker/docker_vpn' },
 			  { text: '常用docker服务', link: '/Docker/docker_servers' },
 			  { text: '京东云', link: 'https://www.jdcloud.com/' },
               { text: '亿佳云', link: 'https://www.ejiay.cn' },
@@ -212,6 +213,7 @@ export default defineUserConfig({
         'docker_centos',
         'docker_ubuntu',
 		'docker_debian',
+		'docker_vpn',
         'docker_servers'
       ],
       '/WPF/': [
