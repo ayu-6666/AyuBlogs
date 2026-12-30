@@ -3,48 +3,224 @@
 // VuePress 2.0 默认主题自定义样式
 // 修复 Shiki 浅色模式深字配深底问题 + 统一深色代码块 + 引用块 + 表格
 // =========================================================
-
 /* =========================================================
-   0. 强制覆盖主题 CSS 变量
-   ========================================================= */
-:root {
-  // 1. 左侧边栏宽度（默认主题常见为 20rem 左右，按需调大/调小）
-  --vp-sidebar-width: 18rem;
+     1. 顶部导航栏：外层全宽不透明防透出，内层 container 左右 100px 边距
+     ========================================================= */
+  header.vp-nav,
+  .vp-nav {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    height: var(--vp-nav-height, 3.6rem) !important;
+    z-index: 100 !important;
+    background-color: var(--vp-c-bg, #ffffff) !important;
+    border-bottom: 1px solid var(--vp-c-divider, rgba(60, 60, 67, 0.12)) !important;
+    box-sizing: border-box !important;
+  }
 
-  // 2. 文档正文最大宽度（默认主题正文容器通常有限制，调大可减少红框两侧留白）
-  --content-width: 68rem;
+  header.vp-nav .vp-navbar,
+  header.vp-nav .vp-navbar .wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background-color: transparent !important;
+    box-sizing: border-box !important;
+  }
+
+  header.vp-nav .vp-navbar .container {
+    width: calc(100% - 200px) !important;
+    max-width: none !important;
+    margin-left: 100px !important;
+    margin-right: 100px !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  header.vp-nav .vp-navbar-title.has-sidebar {
+    width: auto !important;
+    min-width: 0 !important;
+    margin-right: 24px !important;
+    flex-shrink: 0 !important;
+  }
+
+  header.vp-nav .vp-navbar .content {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+// 仅修改 PC 端（>= 960px）布局，移动端与平板保持主题默认表现
+@media (min-width: 960px) {
+  :root {
+    --vp-sidebar-width: 300px;
+    --sidebar-width: 300px;
+  }
+
+  /* =========================================================
+     1. 顶部导航栏：强制不透明底色 + 最高层级，防止滚动透出内容
+     ========================================================= */
+  header.vp-nav,
+  .vp-nav {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    height: var(--vp-nav-height, 3.6rem) !important;
+    z-index: 100 !important;
+    background-color: var(--vp-c-bg, #ffffff) !important;
+    border-bottom: 1px solid var(--vp-c-divider, rgba(60, 60, 67, 0.12)) !important;
+    box-sizing: border-box !important;
+  }
+
+  html[data-theme="dark"] header.vp-nav,
+  html[data-theme="dark"] .vp-nav,
+  html.dark header.vp-nav,
+  html.dark .vp-nav {
+    background-color: var(--vp-c-bg, #1b1b1f) !important;
+  }
+
+  /* =========================================================
+     2. 最左侧侧边栏：固定 300px + 顶部留白 20px + 左内边距 30px + 右边框
+     ========================================================= */
+  aside.vp-sidebar,
+  .vp-sidebar {
+    position: fixed !important;
+    top: calc(var(--vp-nav-height, 3.6rem) + 20px) !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    width: 300px !important;
+    min-width: 300px !important;
+    max-width: 300px !important;
+    padding: 20px 16px 2rem 30px !important;
+    margin: 0 !important;
+    overflow-y: auto !important;
+    z-index: 50 !important;
+    background-color: var(--vp-c-bg, #ffffff) !important;
+    border-right: 1px solid var(--vp-c-divider, rgba(60, 60, 67, 0.12)) !important;
+    box-sizing: border-box !important;
+  }
+
+  html[data-theme="dark"] aside.vp-sidebar,
+  html[data-theme="dark"] .vp-sidebar,
+  html.dark aside.vp-sidebar,
+  html.dark .vp-sidebar {
+    background-color: var(--vp-c-bg, #1b1b1f) !important;
+    border-right-color: var(--vp-c-divider, rgba(255, 255, 255, 0.12)) !important;
+  }
+
+  .vp-sidebar .vp-sidebar-items,
+  .vp-sidebar .vp-sidebar-links,
+  .vp-sidebar .vp-sidebar-group {
+    padding-left: 0 !important;
+    margin-left: 0 !important;
+  }
+
+  .vp-sidebar .vp-sidebar-item,
+  .vp-sidebar .vp-sidebar-link {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  /* =========================================================
+     3. 主体父容器 #vp-content：只留 300px 侧栏占位
+     ========================================================= */
+  #vp-content.vp-content,
+  .vp-content.has-sidebar {
+    padding-left: 300px !important;
+    padding-right: 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* =========================================================
+     4. 文档容器：flex 横向排布，占满可用宽度
+     ========================================================= */
+  .vp-doc-layout > .container {
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* =========================================================
+     5. 中间内容面板 div.content：左右内边距 100px，正文最大 960px
+     ========================================================= */
+  .vp-doc-layout > .container > .content {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding-left: 100px !important;
+    padding-right: 100px !important;
+    box-sizing: border-box !important;
+  }
+
+  .vp-doc-layout > .container > .content > .content-container,
+  .vp-doc-layout > .container > .content > main,
+  .vp-doc-layout > .container > .content .vp-doc {
+    width: 100% !important;
+    max-width: 960px !important;
+    margin-left: 0 !important;
+    margin-right: auto !important;
+    box-sizing: border-box !important;
+  }
+
+  /* =========================================================
+     6. 最右侧侧边栏（本页目录）div.aside：380px + 右侧留白 50px
+     ========================================================= */
+  .vp-doc-layout > .container > .aside {
+    flex: 0 0 380px !important;
+    width: 380px !important;
+    min-width: 380px !important;
+    max-width: 380px !important;
+    margin: 0 !important;
+    padding-right: 50px !important;
+    box-sizing: border-box !important;
+  }
+
+  .vp-doc-layout > .container > .aside .aside-container,
+  .vp-doc-layout > .container > .aside .aside-curtain,
+  .vp-doc-layout > .container > .aside .content,
+  .vp-doc-layout > .container > .aside .vp-doc-outline {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .vp-doc-layout > .container > .aside .outline-link {
+    display: block !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  /* 锚点跳转时给标题留出顶部导航栏高度，避免被遮挡 */
+  #vp-content h1,
+  #vp-content h2,
+  #vp-content h3,
+  #vp-content h4 {
+    scroll-margin-top: calc(var(--vp-nav-height, 3.6rem) + 16px);
+  }
 }
 
-// 左侧边栏
-.vp-sidebar {
-  width: var(--vp-sidebar-width);
-}
-
-// 中间主区域与正文容器（兼容不同小版本的类名差异）
-.vp-page {
-  padding-left: var(--vp-sidebar-width);
-}
-
-.vp-page .theme-default-content:not(.custom),
-.vp-page .vp-doc-content {
-  max-width: var(--content-width);
-  margin: 0 auto;
-}
-
-// 右侧「本页目录 / TOC」（若你的主题版本包含 aside/toc 容器）
-.vp-toc,
-.vp-aside {
-  width: 16rem; // 按需调整右侧目录宽度
-  flex: 0 0 16rem;
-}
-
-// 桌面端三栏联动微调（防止右侧目录挤占正文或重叠）
-@media (min-width: 1080px) {
-  .vp-page-meta,
-  .vp-page-nav {
-    max-width: var(--content-width);
-    margin-left: auto;
-    margin-right: auto;
+/* 较窄 PC 屏（960px ~ 1640px）自动收紧左右内边距，防止挤出横向滚动条 */
+@media (min-width: 960px) and (max-width: 1640px) {
+  .vp-doc-layout > .container > .content {
+    padding-left: 36px !important;
+    padding-right: 36px !important;
   }
 }
 
