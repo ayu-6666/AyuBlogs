@@ -1,6 +1,6 @@
-# MediaStudioVideo（MediaStudioWpf48）
+# 视频剪辑工具
 
-本地多媒体工作台：WPF + MVVM + .NET Framework 4.8，调用随包 FFmpeg 完成音视频/图片处理。共 12 个工具，支持中英文切换与浅色/深色主题，全部处理在本机完成，不上传任何文件。
+> **MediaStudioVideo**软件工具是基于WPF + MVVM + .NET Framework 4.8框架开发，调用随包 FFmpeg 完成音视频/图片处理。共 12 个工具，支持中英文切换与浅色/深色主题，全部处理在本机完成，不上传任何文件。
 
 - 技术栈：.NET Framework 4.8 / WPF / MVVM（手写 `RelayCommand` + `INotifyPropertyChanged`）
 - 依赖：仅系统程序集 + `ffmpeg.exe`，无 NuGet、无第三方 UI 框架、无需联网还原
@@ -20,6 +20,10 @@
 ---
 
 ## 2. 快速开始
+
+> 程序包：http://www.yiyangyu.top/AyuBlogs/ftp/MediaStudioVideo_V1.0.2.zip
+>
+> 源码：[WPF-Demo-V1.0.2 ](https://github.com/ayu-6666/WPF-Demo/releases/tag/RELEASE_V1.0.2)
 
 1. 解压发布包，确认 `ffmpeg.exe` 与 `MediaStudioWpf48.exe` 在同一目录；
 2. 双击 `MediaStudioWpf48.exe`；

@@ -183,9 +183,15 @@ chmod -R 777 /opt/static /opt/images
 mkdir nginx-server & cd nginx-server
 mkdir html
 # 下载zip文件
-curl -fL https://github.com/ayu-6666/AyuBlogs/releases/download/v1.0.2/AyuBlogs-v1.0.2.zip
+curl -fL https://github.com/ayu-6666/AyuBlogs/releases/download/v1.0.3/AyuBlogs-v1.0.3.zip -o html.zip
+curl -fL https://github.com/ayu-6666/WPF-Demo/archive/refs/tags/RELEASE_V1.0.2.zip -o WPF-Demo.zip
 # 解压 重命名
-unzip AyuBlogs-v1.0.2.zip -d ./html
+unzip html.zip -d ./html
+#压缩
+zip -r nginx-server.zip ./
+# 压缩与解压
+tar -zcvf backup.tar.gz /data/sqlite
+tar -zxvf backup.tar.gz -C /data/restore
 ```
 
 
@@ -922,7 +928,6 @@ management.tcp.port = 15672
 disk_free_limit.absolute = 1GB
 vm_memory_high_watermark.relative = 0.7
 ```
----
 ## 3 知识赋能
 
 ### 3.1 全局环境变量配置文件（.env）

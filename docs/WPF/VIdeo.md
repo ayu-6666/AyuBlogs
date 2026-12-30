@@ -1,8 +1,12 @@
-# WxChatApp
+# 微信仿真聊天工具
 
-基于 **WPF (.NET 8)** + **ASP.NET Core SignalR** 的桌面版仿微信即时通讯示例项目。客户端与服务端在同一目录树下，开箱即可本地双端联调。
+WxChatApp基于 **WPF (.NET 8)** + **ASP.NET Core SignalR** 的桌面版仿微信即时通讯示例项目。客户端与服务端在同一目录树下，开箱即可本地双端联调。
 
 > 本项目为学习/演示用途：图像、表情、头像均由程序生成或本地内置，不依赖微信开放平台与任何外部图片资源。
+>
+> 程序包：http://www.yiyangyu.top/AyuBlogs/ftp/MediaStudioVideo_V1.0.2.zip
+>
+> 源码：[WPF-Demo-V1.0.2 ](https://github.com/ayu-6666/WPF-Demo/releases/tag/RELEASE_V1.0.2)
 
 ---
 

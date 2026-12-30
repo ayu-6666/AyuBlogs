@@ -1,4 +1,4 @@
-﻿# CursorWpf 需求说明（V1.1.0）
+# CursorWpf 需求说明
 
 ## 1. 项目目标
 基于 WPF、.NET Framework 4.8 与 MVVM 构建 Cursor / VS Code 风格桌面工作区，重点还原顶部菜单、活动栏、项目资源管理器、AI 对话区、代码编辑区和状态栏。

@@ -20,7 +20,7 @@ actions:
     text: Docker容器面板
     link: /panel/
   - theme: alt
-    text: 京东云AI聊天
+    text: AI聊天
     link: /AI/ai-chat
   - theme: alt
     text: AyuUI框架官网

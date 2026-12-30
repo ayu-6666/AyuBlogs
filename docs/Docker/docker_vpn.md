@@ -404,6 +404,229 @@ services:
 
 
 
+#### 2.4.3.3 VLESS + Xhttp + tls协议
+
+> 证书与域名准备
+>
+> - **`ws + tls` 和 `xhttp + tls`** 需要一个指向服务器公网 IP 的域名，并为该域名签发 TLS 证书（可用 `acme.sh` 或 `certbot` 获取）。证书文件放在 `./certs/` 下，容器内挂载路径为 `/etc/xray/certs/`。
+> - **`raw + reality`** **不需要**自己的域名和证书，但需要准备一个用于“借用” TLS 握手的真实大站域名（如 `www.microsoft.com:443`），要求服务器能正常访问该目标站点的 443 端口。
+
+- 执行脚本
+
+```bash
+# 1. 生成 VLESS 用户 UUID
+UUID=$(cat /proc/sys/kernel/random/uuid)
+echo "UUID=$UUID"
+
+# 2. 生成 Reality 的 X25519 密钥对
+docker run --rm ghcr.io/xtls/xray-core:latest x25519
+# 输出中分别记录 PrivateKey 和 PublicKey，客户端只用 PublicKey
+
+# 3. 生成 Reality 的 shortId（8 字节十六进制）
+SHORT_ID=$(openssl rand -hex 8)
+echo "SHORT_ID=$SHORT_ID"
+
+# 4. 为 WS 和 XHTTP 生成各自的路径（建议使用随机字符串）
+WS_PATH="/ws-$(openssl rand -hex 4)"
+XHTTP_PATH="/xhttp-$(openssl rand -hex 4)"
+echo "WS_PATH=$WS_PATH"
+echo "XHTTP_PATH=$XHTTP_PATH"
+```
+
+
+
+- 编排
+
+> 使用官方 `ghcr.io/xtls/xray-core:latest` 镜像，通过挂载 `config.json` 启动，三个入站分别监听 **8443（XHTTP+TLS）**、**8444（WS+TLS）**、**443（Raw+Reality）**。
+
+```yml
+services:
+  xray:
+    image: ghcr.io/xtls/xray-core:latest
+    container_name: xray
+    restart: unless-stopped
+    network_mode: host          # 直接使用宿主机网络，避免端口映射遗漏
+    volumes:
+      - ./config:/etc/xray
+      - ./certs:/etc/xray/certs
+      - ./logs:/var/log/xray
+    command: ["xray", "run", "-config", "/etc/xray/config.json"]
+```
+
+> docker compose up -d
+> docker logs xray --tail 50
+
+
+
+-  Xray 服务端配置（`config/config.json`）
+
+> 三种协议放在同一个 `inbounds` 数组中，共用同一个 UUID 和出口。**请把 `<UUID>`、`<PRIVATE_KEY>`、`<SHORT_ID>`、`<WS_PATH>`、`<XHTTP_PATH>`、`<YOUR_DOMAIN>` 替换为你实际生成的值**
+
+```json
+{
+  "log": {
+    "loglevel": "warning",
+    "access": "/var/log/xray/access.log",
+    "error": "/var/log/xray/error.log"
+  },
+  "inbounds": [
+    {
+      "tag": "vless-xhttp-tls",
+      "listen": "0.0.0.0",
+      "port": 8443,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "<UUID>",
+            "flow": ""
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+          "certificates": [
+            {
+              "certificateFile": "/etc/xray/certs/fullchain.pem",
+              "keyFile": "/etc/xray/certs/privkey.pem"
+            }
+          ],
+          "alpn": ["h2", "http/1.1"]
+        },
+        "xhttpSettings": {
+          "path": "<XHTTP_PATH>",
+          "mode": "auto"
+        }
+      }
+    },
+    {
+      "tag": "vless-ws-tls",
+      "listen": "0.0.0.0",
+      "port": 8444,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "<UUID>",
+            "flow": ""
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "ws",
+        "security": "tls",
+        "tlsSettings": {
+          "certificates": [
+            {
+              "certificateFile": "/etc/xray/certs/fullchain.pem",
+              "keyFile": "/etc/xray/certs/privkey.pem"
+            }
+          ]
+        },
+        "wsSettings": {
+          "path": "<WS_PATH>"
+        }
+      }
+    },
+    {
+      "tag": "vless-raw-reality",
+      "listen": "0.0.0.0",
+      "port": 443,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "<UUID>",
+            "flow": "xtls-rprx-vision"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "dest": "www.microsoft.com:443",
+          "serverNames": ["www.microsoft.com"],
+          "privateKey": "<PRIVATE_KEY>",
+          "shortIds": ["<SHORT_ID>"]
+        }
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "freedom",
+      "tag": "direct"
+    },
+    {
+      "protocol": "blackhole",
+      "tag": "block"
+    }
+  ],
+  "routing": {
+    "rules": [
+      {
+        "type": "field",
+        "ip": ["geoip:private"],
+        "outboundTag": "block"
+      }
+    ]
+  }
+}
+```
+
+
+
+- VLESS 链接生成脚本
+
+> 启动后，从日志或手动拼接客户端链接。下面是一个辅助脚本 `gen-links.sh`，把之前生成的变量填进去即可输出三条 `vless://` 链接。
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ====== 按实际值修改 ======
+UUID="<UUID>"
+SERVER_IP="<你的服务器公网IP或域名>"
+WS_PATH="<WS_PATH>"
+XHTTP_PATH="<XHTTP_PATH>"
+REALITY_PUBLIC_KEY="<PUBLIC_KEY>"   # 注意是公钥，不是私钥
+SHORT_ID="<SHORT_ID>"
+REALITY_SNI="www.microsoft.com"
+DOMAIN="<YOUR_DOMAIN>"              # WS 和 XHTTP 的证书域名
+# ==========================
+
+echo "=== XHTTP + TLS ==="
+echo "vless://${UUID}@${SERVER_IP}:8443?type=xhttp&security=tls&sni=${DOMAIN}&path=${XHTTP_PATH}&mode=auto#XHTTP-TLS"
+echo
+
+echo "=== WS + TLS ==="
+echo "vless://${UUID}@${SERVER_IP}:8444?type=ws&security=tls&sni=${DOMAIN}&path=${WS_PATH}#WS-TLS"
+echo
+
+echo "=== Raw + Reality ==="
+echo "vless://${UUID}@${SERVER_IP}:443?type=raw&security=reality&sni=${REALITY_SNI}&fp=chrome&pbk=${REALITY_PUBLIC_KEY}&sid=${SHORT_ID}&flow=xtls-rprx-vision#RAW-REALITY"
+```
+
+**关键配置说明**
+
+- **XHTTP 的 `mode`**：`auto` 是推荐值，客户端和服务端保持一致即可；`xhttpSettings` 中的 `path` 必须两端完全相同。
+- **WS 的 `path`**：客户端和服务端必须一致，且建议使用不易猜测的随机路径，不要使用 `/ray` 之类的默认值。
+- **Reality 的 `flow`**：客户端必须填写 `xtls-rprx-vision`，否则 Reality 的 XTLS 加速不会生效。
+- **Reality 的 `dest` / `serverNames`**：`dest` 是服务端实际去握手的真实站点；`serverNames` 是客户端可以使用的 SNI 列表，客户端的 `serverName` 必须出现在这个列表中。
+- **Xray 新版本中 `raw` 与旧 `tcp`**：`network: "raw"` 是较新的写法，旧配置里可能看到 `tcp`，含义相同，不要因为字段名不同而误判。
+
+
+
+
+
+
+
 ### 2.4.4 测试验证
 
 生成密钥与上线校验步骤
