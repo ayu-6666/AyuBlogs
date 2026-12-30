@@ -59,6 +59,16 @@ export default defineUserConfig({
         link: 'https://github.com/ayu-6666/AyuBlogs',
         ariaLabel: 'AyuBlogs GitHub 仓库',
       },
+	  {
+        icon: 'github',
+        link: 'https://github.com/yiyang1314',
+        ariaLabel: '易阳 GitHub 仓库',
+      },
+	  {
+        icon: 'gitee',
+        link: 'https://gitee.com/yiyangyu1314/',
+        ariaLabel: 'AyuBlogs GitHub 仓库',
+      },
     ],
 	outline: [1, 3],
     editLink: false,
@@ -83,6 +93,7 @@ export default defineUserConfig({
               { text: 'Ubuntu 服务', link: '/Docker/docker_ubuntu' },
               { text: 'VPN服务（一）', link: '/Docker/docker_debian' },
 			  { text: 'VPN服务（二）', link: '/Docker/docker_vpn' },
+			  { text: 'MQTT服务', link: '/Docker/docker_mqtt' },
 			  { text: '常用docker服务', link: '/Docker/docker_servers' },
 			  { text: '京东云', link: 'https://www.jdcloud.com/' },
               { text: '亿佳云', link: 'https://www.ejiay.cn' },
@@ -187,7 +198,7 @@ export default defineUserConfig({
             text: '博客中心',
             items: [
                 { text: '阿羽云笔记', link: 'https://ayu-6666.github.io/' },
-                { text: 'Twriter', link: 'https://www.x.com/yiyangyu' },
+                { text: 'Twriter', link: 'https://www.x.com/1558yangyu' },
                 { text: 'tiktok', link: 'https://www.tiktok.com/@yiyangyu666' },
                 { text: 'onlyfans', link: 'https://www.onlyfans.com/yiyangyu' },
                 { text: '博客园', link: 'https://www.cnblogs.com/yiyangyu/' },
@@ -214,7 +225,8 @@ export default defineUserConfig({
         'docker_ubuntu',
 		'docker_debian',
 		'docker_vpn',
-        'docker_servers'
+        'docker_servers',
+		'docker_mqtt'
       ],
       '/WPF/': [
         '',      /* /bar/ */
