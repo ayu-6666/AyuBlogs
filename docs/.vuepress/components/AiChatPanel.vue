@@ -29,7 +29,7 @@
 
         <div class="msg-column">
           <div class="bubble">
-            <div v-if="msg.thinking && !msg.content" class="thinking-row">
+            <div v-if="msg.thinking && !msg.content && !msg.images?.length" class="thinking-row">
               <span>思考中...</span>
               <span class="cursor" />
             </div>
@@ -45,7 +45,7 @@
                 <button
                   type="button"
                   class="btn-primary btn-sm"
-                  :disabled="!editingDraft.trim() || busy"
+                  :disabled="!canSubmitEdit(msg)"
                   @click="submitEdit(msg)"
                 >
                   保存并重发
@@ -57,7 +57,16 @@
             </template>
 
             <template v-else>
-              <div class="md-body typing-shell" v-html="renderMarkdown(msg.content)" />
+              <div v-if="msg.images && msg.images.length" class="msg-images">
+                <img
+                  v-for="(img, idx) in msg.images"
+                  :key="`${msg.id}-img-${idx}`"
+                  :src="img"
+                  alt="已发送图片"
+                  class="msg-image-item"
+                />
+              </div>
+              <div v-if="msg.content" class="md-body typing-shell" v-html="renderMarkdown(msg.content)" />
               <span v-if="msg.typing" class="cursor inline-cursor" />
             </template>
 
@@ -65,7 +74,10 @@
           </div>
 
           <!-- AI 回复：底部最右侧复制按钮 -->
-          <div v-if="msg.role === 'assistant' && msg.id !== 'welcome' && msg.content" class="msg-toolbar ai-toolbar">
+          <div
+            v-if="msg.role === 'assistant' && msg.id !== 'welcome' && msg.content"
+            class="msg-toolbar ai-toolbar"
+          >
             <button
               type="button"
               class="icon-btn"
@@ -89,6 +101,7 @@
               type="button"
               class="icon-btn"
               :title="copiedId === msg.id ? '已复制' : '复制提问'"
+              :disabled="!msg.content"
               @click="copyText(msg.content, msg.id)"
             >
               <svg v-if="copiedId !== msg.id" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -120,32 +133,84 @@
 
     <!-- 底部输入区 -->
     <footer class="ai-chat-footer">
-      <div class="input-box">
-        <textarea
-          v-model="draft"
-          rows="2"
-          :disabled="busy"
-          placeholder="输入问题，按 Enter 发送，Shift+Enter 换行..."
-          @keydown="handleKeydown"
-        />
-        <button
-          v-if="!busy"
-          type="button"
-          class="btn-primary"
-          :disabled="!draft.trim()"
-          @click="sendMessage"
-        >
-          发送
-        </button>
-        <button
-          v-else
-          type="button"
-          class="btn-danger"
-          @click="stopGeneration"
-        >
-          停止
-        </button>
+      <div class="composer-card">
+        <!-- 待发送图片预览区（独立于 textarea，避免遮挡 placeholder） -->
+        <div v-if="pendingImages.length" class="attachment-strip">
+          <div
+            v-for="(img, idx) in pendingImages"
+            :key="img.id"
+            class="attachment-item"
+          >
+            <img :src="img.url" :alt="img.name || `图片 ${idx + 1}`" />
+            <button
+              type="button"
+              class="attachment-remove"
+              title="移除图片"
+              aria-label="移除图片"
+              @click="removePendingImage(idx)"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div class="input-box">
+          <input
+            ref="fileInputRef"
+            type="file"
+            accept="image/*"
+            multiple
+            class="hidden-file-input"
+            @change="handleFileSelect"
+          />
+
+          <button
+            type="button"
+            class="upload-plus-btn"
+            :disabled="busy || pendingImages.length >= props.maxImages"
+            :title="
+              pendingImages.length >= props.maxImages
+                ? `最多上传 ${props.maxImages} 张图片`
+                : `上传图片（最多 ${props.maxImages} 张）`
+            "
+            aria-label="上传图片"
+            @click="triggerFileUpload"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+
+          <textarea
+            v-model="draft"
+            rows="2"
+            :disabled="busy"
+            placeholder="输入问题，按 Enter 发送，Shift+Enter 换行；支持点击左侧 + 上传或 Ctrl/Cmd+V 粘贴图片..."
+            @keydown="handleKeydown"
+            @paste="handlePaste"
+          />
+
+          <button
+            v-if="!busy"
+            type="button"
+            class="btn-primary"
+            :disabled="!canSend"
+            @click="sendMessage"
+          >
+            发送
+          </button>
+          <button
+            v-else
+            type="button"
+            class="btn-danger"
+            @click="stopGeneration"
+          >
+            停止
+          </button>
+        </div>
       </div>
+
+      <div v-if="uploadNotice" class="upload-notice">{{ uploadNotice }}</div>
     </footer>
 
     <!-- 右侧配置抽屉 -->
@@ -184,7 +249,7 @@
           <input
             v-model.trim="draftConfig.modelName"
             type="text"
-            placeholder="gpt-4o-mini / DeepSeek-V4-Flash-0731"
+            placeholder="gpt-4o-mini / gemini-2.5-flash / grok-3"
           />
         </label>
 
@@ -226,6 +291,14 @@ const props = defineProps({
     type: Number,
     default: 18,
   },
+  maxImages: {
+    type: Number,
+    default: 6,
+  },
+  maxImageSizeMb: {
+    type: Number,
+    default: 5,
+  },
 })
 
 const md = new MarkdownIt({
@@ -237,17 +310,24 @@ const md = new MarkdownIt({
 const drawerOpen = ref(false)
 const showKey = ref(false)
 const draft = ref('')
+const pendingImages = ref([])
+const uploadNotice = ref('')
+const fileInputRef = ref(null)
 const requesting = ref(false)
 const typingActive = ref(false)
 const messageListRef = ref(null)
 
 const copiedId = ref('')
 let copyTimer = null
+let noticeTimer = null
 
 const editingId = ref('')
 const editingDraft = ref('')
 
 const busy = computed(() => requesting.value || typingActive.value)
+const canSend = computed(
+  () => !busy.value && (draft.value.trim().length > 0 || pendingImages.value.length > 0)
+)
 
 let abortController = null
 const typingQueues = new Map()
@@ -281,13 +361,109 @@ const welcomeMessage = () => ({
   id: 'welcome',
   role: 'assistant',
   content:
-    '你好！我是你的 AI 助手，支持 **Markdown** 渲染与逐字打字机输出。请先在右上角「环境变量配置」中填写接口、模型与密钥。',
+    '你好！我是你的 AI 助手，支持 **Gpt**，**Deepseek**，**Gemini**,**京东云**等模型接口接入 实现AI聊天功能，渲染、逐字打字机输出与图文提问。请先在右上角「环境变量配置」中填写接口、模型与API_KEY。',
+  images: [],
   thinking: false,
   typing: false,
   error: '',
 })
 
 const messages = ref([welcomeMessage()])
+
+const setUploadNotice = (text) => {
+  uploadNotice.value = text
+  if (noticeTimer) clearTimeout(noticeTimer)
+  if (text) {
+    noticeTimer = setTimeout(() => {
+      uploadNotice.value = ''
+    }, 3000)
+  }
+}
+
+const readFileAsDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+
+const appendImageFiles = async (imageFiles) => {
+  if (!imageFiles.length) return
+
+  const remaining = props.maxImages - pendingImages.value.length
+  if (remaining <= 0) {
+    setUploadNotice(`最多可同时附加 ${props.maxImages} 张图片`)
+    return
+  }
+
+  const maxBytes = props.maxImageSizeMb * 1024 * 1024
+  let added = 0
+
+  for (const file of imageFiles.slice(0, remaining)) {
+    if (!file.type || !file.type.startsWith('image/')) {
+      setUploadNotice('仅支持上传图片格式文件')
+      continue
+    }
+    if (file.size > maxBytes) {
+      setUploadNotice(`单张图片不能超过 ${props.maxImageSizeMb}MB`)
+      continue
+    }
+    try {
+      const url = await readFileAsDataUrl(file)
+      pendingImages.value.push({
+        id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: file.name || 'image',
+        url,
+      })
+      added += 1
+    } catch {
+      setUploadNotice('图片解析失败，请重试')
+    }
+  }
+
+  if (imageFiles.length > remaining && added > 0) {
+    setUploadNotice(`已超出上限，仅保留前 ${props.maxImages} 张图片`)
+  }
+}
+
+const triggerFileUpload = () => {
+  if (busy.value) return
+  if (pendingImages.value.length >= props.maxImages) {
+    setUploadNotice(`最多可同时附加 ${props.maxImages} 张图片`)
+    return
+  }
+  fileInputRef.value?.click()
+}
+
+const handleFileSelect = async (e) => {
+  const files = Array.from(e.target.files || [])
+  e.target.value = ''
+  if (!files.length) return
+  await appendImageFiles(files)
+}
+
+const handlePaste = async (e) => {
+  if (busy.value) return
+  const items = e.clipboardData?.items
+  if (!items || !items.length) return
+
+  const imageFiles = []
+  for (const item of items) {
+    if (item.kind === 'file' && item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      if (file) imageFiles.push(file)
+    }
+  }
+
+  if (!imageFiles.length) return
+  e.preventDefault()
+  await appendImageFiles(imageFiles)
+}
+
+const removePendingImage = (index) => {
+  pendingImages.value.splice(index, 1)
+}
 
 const stopRaf = () => {
   if (rafId !== null) {
@@ -403,12 +579,17 @@ const copyText = async (text, id) => {
 const startEdit = (msg) => {
   if (busy.value) return
   editingId.value = msg.id
-  editingDraft.value = msg.content
+  editingDraft.value = msg.content || ''
 }
 
 const cancelEdit = () => {
   editingId.value = ''
   editingDraft.value = ''
+}
+
+const canSubmitEdit = (msg) => {
+  const hasImages = Array.isArray(msg.images) && msg.images.length > 0
+  return !busy.value && (editingDraft.value.trim().length > 0 || hasImages)
 }
 
 const handleEditKeydown = (e, msg) => {
@@ -421,14 +602,12 @@ const handleEditKeydown = (e, msg) => {
 }
 
 const submitEdit = async (msg) => {
-  const nextText = editingDraft.value.trim()
-  if (!nextText || busy.value) return
+  if (!canSubmitEdit(msg)) return
 
   const idx = messages.value.findIndex((m) => m.id === msg.id)
   if (idx === -1) return
 
-  messages.value[idx].content = nextText
-  // 截断该条提问之后的旧回复，重新生成
+  messages.value[idx].content = editingDraft.value.trim()
   messages.value = messages.value.slice(0, idx + 1)
   cancelEdit()
   await requestAssistantReply()
@@ -451,6 +630,7 @@ onBeforeUnmount(() => {
   abortController?.abort()
   stopRaf()
   if (copyTimer) clearTimeout(copyTimer)
+  if (noticeTimer) clearTimeout(noticeTimer)
 })
 
 const saveConfig = () => {
@@ -490,6 +670,8 @@ const stopGeneration = () => {
 const clearMessages = () => {
   stopGeneration()
   cancelEdit()
+  pendingImages.value = []
+  uploadNotice.value = ''
   messages.value = [welcomeMessage()]
 }
 
@@ -498,6 +680,29 @@ const handleKeydown = (e) => {
     e.preventDefault()
     sendMessage()
   }
+}
+
+const buildPayloadMessages = (assistantId) => {
+  const history = messages.value
+    .filter((m) => m.id !== 'welcome' && m.id !== assistantId)
+    .map((m) => {
+      if (m.role === 'user' && Array.isArray(m.images) && m.images.length > 0) {
+        const parts = []
+        if (m.content) {
+          parts.push({ type: 'text', text: m.content })
+        }
+        for (const url of m.images) {
+          parts.push({
+            type: 'image_url',
+            image_url: { url },
+          })
+        }
+        return { role: 'user', content: parts }
+      }
+      return { role: m.role, content: m.content || '' }
+    })
+
+  return [{ role: 'system', content: props.systemPrompt }, ...history]
 }
 
 const requestAssistantReply = async () => {
@@ -511,6 +716,7 @@ const requestAssistantReply = async () => {
     id: assistantId,
     role: 'assistant',
     content: '',
+    images: [],
     thinking: true,
     typing: true,
     error: '',
@@ -526,12 +732,7 @@ const requestAssistantReply = async () => {
   abortController = new AbortController()
 
   try {
-    const payloadMessages = [
-      { role: 'system', content: props.systemPrompt },
-      ...messages.value
-        .filter((m) => m.id !== 'welcome' && m.id !== assistantId)
-        .map((m) => ({ role: m.role, content: m.content })),
-    ]
+    const payloadMessages = buildPayloadMessages(assistantId)
 
     const res = await fetch(config.apiUrl, {
       method: 'POST',
@@ -603,7 +804,8 @@ const requestAssistantReply = async () => {
 
 const sendMessage = async () => {
   const text = draft.value.trim()
-  if (!text || busy.value) return
+  const images = pendingImages.value.map((item) => item.url)
+  if ((!text && !images.length) || busy.value) return
 
   if (!config.apiKey || !config.apiUrl || !config.modelName) {
     drawerOpen.value = true
@@ -611,10 +813,14 @@ const sendMessage = async () => {
   }
 
   draft.value = ''
+  pendingImages.value = []
+  uploadNotice.value = ''
+
   messages.value.push({
     id: `u-${Date.now()}`,
     role: 'user',
     content: text,
+    images,
   })
 
   await requestAssistantReply()
@@ -738,6 +944,25 @@ const sendMessage = async () => {
 .msg-row.user .bubble {
   background: #eef3ff;
   border-color: transparent;
+}
+
+.msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.msg-images:last-child {
+  margin-bottom: 0;
+}
+
+.msg-image-item {
+  max-width: 240px;
+  max-height: 180px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(15, 23, 42, 0.12);
 }
 
 .msg-toolbar {
@@ -874,21 +1099,117 @@ const sendMessage = async () => {
   background: var(--vp-c-bg, #fff);
 }
 
+.composer-card {
+  border: 1px solid var(--vp-c-divider, #cbd5e1);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--vp-c-bg, #fff);
+}
+
+.attachment-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed var(--vp-c-divider, #e2e8f0);
+}
+
+.attachment-item {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--vp-c-divider, #cbd5e1);
+}
+
+.attachment-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.attachment-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.attachment-item:hover .attachment-remove,
+.attachment-item:focus-within .attachment-remove {
+  opacity: 1;
+}
+
+.attachment-remove:hover {
+  background: #dc2626;
+}
+
 .input-box {
   display: flex;
   gap: 10px;
   align-items: flex-end;
 }
 
+.hidden-file-input {
+  display: none;
+}
+
+.upload-plus-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--vp-c-divider, #cbd5e1);
+  background: var(--vp-c-bg-soft, #f8fafc);
+  color: var(--vp-c-text-1, #334155);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  margin-bottom: 2px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.upload-plus-btn:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #2563eb;
+}
+
+.upload-plus-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 textarea {
   flex: 1;
   resize: none;
-  border: 1px solid var(--vp-c-divider, #cbd5e1);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border: none;
+  outline: none;
+  padding: 2px 0;
   font: inherit;
-  background: var(--vp-c-bg, #fff);
+  background: transparent;
   color: inherit;
+}
+
+.upload-notice {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #d97706;
 }
 
 .btn-primary,
@@ -900,6 +1221,11 @@ textarea {
   font-size: 13px;
   padding: 7px 12px;
   border: 1px solid transparent;
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
