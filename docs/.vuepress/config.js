@@ -56,7 +56,7 @@ export default defineUserConfig({
     socialLinks: [
       {
         icon: 'github',
-        link: 'https://github.com/ayu-6666/AyuBlogs',
+        link: 'https://github.com/ayu-6666',
         ariaLabel: 'AyuBlogs GitHub 仓库',
       },
 	  {
@@ -118,7 +118,9 @@ export default defineUserConfig({
             { text: 'Linux运维', link: 'http://117.72.44.246/yiyangyu' },
             { text: 'Github中文', link: 'https://gitcn.org/collections' },
             { text: 'handycontrol', link: 'https://handyorg.github.io/handycontrol/' },
-            { text: 'ES搜索引擎', link: 'http://www.yiyangyu.top:9200' },
+            { text: 'ES搜索引擎', link: 'http://117.72.44.246:8200' },
+            { text: 'RabbitMQ', link: 'http://117.72.44.246:15672' },
+            { text: 'GPT AI聊天', link: 'http://117.72.44.246:8804' },
             { text: 'MQTT消息中间件', link: 'https://docs.emqx.com/zh/emqx/latest/deploy/install-open-source.html' },
             { text: 'EF6框架', link: 'https://www.easy-es.cn/' },
             { text: 'SqlSugar框架', link: 'https://www.donet5.com/Home/Doc' },
@@ -203,7 +205,7 @@ export default defineUserConfig({
                 { text: 'onlyfans', link: 'https://www.onlyfans.com/yiyangyu' },
                 { text: '博客园', link: 'https://www.cnblogs.com/yiyangyu/' },
                 { text: 'Gitee', link: 'https://gitee.com/yiyangyu1314/ayu-blogs' },
-                { text: 'Github 阿羽', link: 'https://github.com/ayu-6666/AyuBlogs' },
+                { text: 'Github 阿羽', link: 'https://github.com/ayu-6666' },
                 { text: 'Github 易阳', link: 'https://github.com/yiyang1314' }
             ]
         }

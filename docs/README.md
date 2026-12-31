@@ -40,3 +40,10 @@ features:
     details: 支持 GitHub Pages 与 Gitee 仓库静态产物分支发布。
 footer: 阿羽云笔记 © 2018-2099 AyuUI inc. All Rights reserved.| yiyangyu1314@outlook.com
 ---
+
+> ***常用站点***
+- [阿羽云笔记](https://ayu-6666.github.io/AyuBlogs)
+- [微信仿真软件dmeo](https://github.com/ayu-6666/WPF-Demo/releases/download/RELEASE_V1.0.2/WxChatApp_V1.0.2.zip)
+- [视频剪辑工具](https://github.com/ayu-6666/WPF-Demo/releases/download/RELEASE_V1.0.2/MediaStudioVideo_V1.0.2.zip)
+- [常用工具demo](https://github.com/ayu-6666/MyProgram-tools/releases/tag/v1.0.2)
+- [AyuUI框架Demo](https://github.com/yiyang1314/CursorDemo/releases/download/v1.1.5/JDCloudChat_V1.1.5.exe)
